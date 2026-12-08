@@ -1,5 +1,25 @@
 # Changelog
 
+## v0.2.0 — Windows support
+
+The Unix assumptions that made mneme unusable on Windows are gone. Everything
+that touches the OS now goes through a single platform layer.
+
+- **New `src/platform.mjs`** — the only module allowed to talk to the OS:
+  - `which()` resolves executables across `PATH` and `PATHEXT`, replacing `command -v` (which does not exist in `cmd.exe` and made every dependency check fail on Windows)
+  - `execTool` / `runLiveTool` / `spawnTool` take `(cmd, args[])` instead of shell strings; npm `.cmd` shims are launched through `cmd.exe` with correct quoting for paths containing spaces
+  - `isPortOpen()` uses `node:net` instead of `bash -c 'echo > /dev/tcp/...'`
+  - `findPidOnPort()` uses `netstat -ano` on Windows, `lsof`/`ss` elsewhere, replacing `ps aux` parsing
+  - `killProcess()` uses `taskkill /T` on Windows, signals elsewhere
+  - `homeDir()` uses `os.homedir()` — `process.env.HOME` is undefined on Windows
+- **`mneme doctor` now reports the truth** — previously every dependency showed as missing on Windows; it now also prints the platform and Node version, and distinguishes "dolt not installed" from "dolt installed but server not running"
+- **Dolt server management rewritten** — background start via detached `spawn` writing to `server.log`, PID tracked in `~/.mneme/run/dolt.json` (no more `nohup`/`ps aux`/`kill`), port checks are async
+- **opencode server management rewritten** — PID discovered by listening port + process name; `MNEME_OPENCODE_PORT` is honoured consistently by start/status/stop
+- **`mneme init` no longer runs `sudo` or piped shell scripts by default** — dependency installation is opt-in via `--yes`; otherwise it prints per-platform install hints (`winget` / `brew` / `apt`) and continues scaffolding
+- **Fixed `mneme auto --headless` crash** — referenced a non-existent `color.cyan`
+- **Fixed `git` calls** — `compact`/`status` pass arguments directly instead of `2>&1` shell strings
+- **Docs** — README rewritten around install, platform support, troubleshooting and design principles; added `LICENSE`; `ARCHITECTURE.md` documents the platform layer
+
 ## v0.1.15
 
 - **`mneme init` now scaffolds full opencode integration** — running `mneme init` in any project now generates all files needed for the oh-my-opencode multi-agent system:

@@ -2,56 +2,109 @@
  * Shared dolt server utilities.
  *
  * Used by both `mneme init` and `mneme server`.
+ *
+ * Binary is optional: every function degrades gracefully when dolt is not
+ * installed, so `mneme doctor` can report the problem instead of crashing.
  */
 
-import { existsSync, mkdirSync } from "node:fs";
+import { existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { run } from "./utils.mjs";
+import {
+  findPidOnPort,
+  hasCommand,
+  homeDir,
+  isPortOpen,
+  isProcessAlive,
+  killProcess,
+  processName,
+  sleep,
+  spawnTool,
+} from "./platform.mjs";
 
 /**
  * Shared dolt data directory. All projects store their databases here,
  * isolated by database name (e.g. beads_projectA, beads_projectB).
  * One dolt server on port 3307 serves all projects on this machine.
  */
-export const DOLT_DATA_DIR = process.env.MNEME_DOLT_DATA_DIR
-  || join(process.env.HOME, ".dolt", "databases");
+export const DOLT_DATA_DIR =
+  process.env.MNEME_DOLT_DATA_DIR || join(homeDir(), ".dolt", "databases");
 
 export const DOLT_PORT = parseInt(process.env.MNEME_DOLT_PORT || "3307", 10);
 
-/**
- * Check if a TCP port is accepting connections.
- */
-export function isPortOpen(port = DOLT_PORT) {
-  return run(`bash -c 'echo > /dev/tcp/127.0.0.1/${port}' 2>&1`) !== null;
+/** Runtime state (pid files) — separate from the data dir. */
+const RUN_DIR = join(homeDir(), ".mneme", "run");
+const PID_FILE = join(RUN_DIR, "dolt.json");
+
+export { isPortOpen };
+
+// ── PID tracking ────────────────────────────────────────────────────────────
+
+function writePidFile(pid) {
+  try {
+    if (!existsSync(RUN_DIR)) mkdirSync(RUN_DIR, { recursive: true });
+    writeFileSync(
+      PID_FILE,
+      JSON.stringify({ pid, port: DOLT_PORT, dataDir: DOLT_DATA_DIR }),
+      "utf-8",
+    );
+  } catch {
+    // Non-fatal: process discovery falls back to scanning the port.
+  }
 }
 
+function readPidFile() {
+  if (!existsSync(PID_FILE)) return null;
+  try {
+    const info = JSON.parse(readFileSync(PID_FILE, "utf-8"));
+    return typeof info?.pid === "number" ? info : null;
+  } catch {
+    return null;
+  }
+}
+
+function clearPidFile() {
+  try {
+    rmSync(PID_FILE, { force: true });
+  } catch {
+    // ignore
+  }
+}
+
+// ── Discovery ───────────────────────────────────────────────────────────────
+
 /**
- * Find dolt sql-server process(es) on the given port.
- * Returns { proc, pid, dataDir } or null if not found.
+ * Find the dolt server process, if any.
  *
- * Prefers the actual dolt binary process over bash wrappers.
+ * Order: our own PID file first (cheap and exact), then a port scan so we
+ * still notice servers started outside of mneme.
+ *
+ * @returns {{pid: number, dataDir: string|null, port: number}|null}
  */
-export function findDoltProcess(port = DOLT_PORT) {
-  const psOutput = run(`ps aux 2>/dev/null`) ?? "";
-  const doltLines = psOutput.split("\n").filter((line) =>
-    line.includes("dolt") && line.includes("sql-server") && line.includes(`${port}`)
-    && !line.includes("grep")
-  );
+export function findDoltProcess() {
+  const tracked = readPidFile();
+  if (tracked && isProcessAlive(tracked.pid)) {
+    return { pid: tracked.pid, dataDir: tracked.dataDir ?? null, port: tracked.port ?? DOLT_PORT };
+  }
+  if (tracked) clearPidFile();
 
-  if (doltLines.length === 0) return null;
+  const pid = findPidOnPort(DOLT_PORT);
+  if (!pid) return null;
 
-  // Prefer the actual dolt binary process over a bash wrapper
-  const proc = doltLines.find((l) => !l.includes("bash -c") && /\bdolt\s+sql-server\b/.test(l))
-    || doltLines[0];
+  const name = processName(pid);
+  if (name && !name.includes("dolt")) {
+    // Port is taken by something that is not dolt.
+    return null;
+  }
 
-  const pid = proc.trim().split(/\s+/)[1];
-
-  // Extract --data-dir value from the process command line
-  const dataDirMatch = proc.match(/--data-dir\s+(\S+)/);
-  const dataDir = dataDirMatch ? dataDirMatch[1] : null;
-
-  return { proc, pid, dataDir, allLines: doltLines };
+  return { pid, dataDir: null, port: DOLT_PORT };
 }
+
+/** True when a dolt process we can identify is listening. */
+export function isDoltRunning() {
+  return findDoltProcess() !== null;
+}
+
+// ── Lifecycle ───────────────────────────────────────────────────────────────
 
 /**
  * Ensure the dolt data directory exists.
@@ -63,46 +116,79 @@ export function ensureDataDir() {
 }
 
 /**
- * Start the dolt server in the background. Returns true if started successfully.
+ * Start the dolt server in the background.
  * Does NOT check if already running — caller should check first.
+ *
+ * @returns {Promise<boolean>} true once the port accepts connections
  */
-export function startDoltServer() {
+export async function startDoltServer() {
+  if (!hasCommand("dolt")) return false;
+
   ensureDataDir();
 
   const logFile = join(DOLT_DATA_DIR, "server.log");
-
-  run(
-    `nohup dolt sql-server --host 127.0.0.1 --port ${DOLT_PORT} --data-dir "${DOLT_DATA_DIR}" > "${logFile}" 2>&1 &`,
-  );
-
-  // Wait for server to be ready (up to 10s)
-  for (let i = 0; i < 10; i++) {
-    run("sleep 1");
-    if (isPortOpen()) {
-      return true;
-    }
+  let fd;
+  try {
+    fd = openSync(logFile, "a");
+  } catch {
+    fd = "ignore";
   }
 
+  const child = spawnTool(
+    "dolt",
+    [
+      "sql-server",
+      "--host",
+      "127.0.0.1",
+      "--port",
+      String(DOLT_PORT),
+      "--data-dir",
+      DOLT_DATA_DIR,
+    ],
+    {
+      detached: true,
+      stdio: ["ignore", fd, fd],
+      cwd: DOLT_DATA_DIR,
+    },
+  );
+
+  child.unref();
+  if (!child.pid) return false;
+  writePidFile(child.pid);
+
+  // Wait for the server to accept connections (up to 15s).
+  for (let i = 0; i < 75; i++) {
+    if (child.exitCode !== null) break;
+    if (await isPortOpen(DOLT_PORT)) return true;
+    await sleep(200);
+  }
+
+  if (child.exitCode !== null) clearPidFile();
   return false;
 }
 
 /**
- * Kill a dolt process by PID. Also attempts to kill related wrapper processes.
+ * Stop the dolt server.
+ * @returns {Promise<boolean>} true when the port is free afterwards
  */
-export function killDoltProcess(port = DOLT_PORT) {
-  const info = findDoltProcess(port);
-  if (!info) return false;
-
-  // Kill all matching dolt lines (binary + wrapper)
-  const pids = info.allLines
-    .map((l) => l.trim().split(/\s+/)[1])
-    .filter(Boolean);
-
-  for (const pid of pids) {
-    run(`kill ${pid} 2>/dev/null`);
+export async function killDoltProcess() {
+  const info = findDoltProcess();
+  if (!info) {
+    clearPidFile();
+    return !(await isPortOpen(DOLT_PORT));
   }
 
-  // Wait briefly for process to exit
-  run("sleep 1");
-  return !isPortOpen(port);
+  await killProcess(info.pid);
+  clearPidFile();
+
+  for (let i = 0; i < 20; i++) {
+    if (!(await isPortOpen(DOLT_PORT))) return true;
+    await sleep(100);
+  }
+  return false;
+}
+
+/** Remove stale pid file (used when the server was stopped externally). */
+export function forgetDoltPid() {
+  clearPidFile();
 }

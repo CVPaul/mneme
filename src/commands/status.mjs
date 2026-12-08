@@ -7,9 +7,15 @@
  *   Layer 3 (OpenCode): Git working tree state, unpushed commits
  */
 
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { run, log, color } from "../utils.mjs";
+import { execTool, log, color } from "../utils.mjs";
+
+/** Run a command and normalise failure to null. */
+function capture(cmd, args) {
+  const res = execTool(cmd, args, { timeout: 30_000 });
+  return res.ok ? res.stdout : null;
+}
 
 // ── Layer 1: Ledger ───────────────────────────────────────────────────────
 
@@ -63,10 +69,10 @@ function showBeads() {
   }
 
   // Get counts by status
-  const openOut = run("bd list --status=open 2>&1");
-  const ipOut = run("bd list --status=in_progress 2>&1");
-  const blockedOut = run("bd blocked 2>&1");
-  const readyOut = run("bd ready 2>&1");
+  const openOut = capture("bd", ["list", "--status=open"]);
+  const ipOut = capture("bd", ["list", "--status=in_progress"]);
+  const blockedOut = capture("bd", ["blocked"]);
+  const readyOut = capture("bd", ["ready"]);
 
   const countLines = (output) => {
     if (!output || output.includes("No issues") || output.includes("Error")) return 0;
@@ -109,11 +115,12 @@ function showOpenCode() {
   }
 
   // Working tree status
-  const status = run("git status --porcelain 2>&1");
-  if (status === null) {
+  const statusOut = capture("git", ["status", "--porcelain"]);
+  if (statusOut === null) {
     log.warn("  Could not read git status");
     return;
   }
+  const status = statusOut;
 
   if (status === "") {
     console.log(`  ${color.green("●")} Working tree clean`);
@@ -134,7 +141,7 @@ function showOpenCode() {
   }
 
   // Unpushed commits
-  const unpushed = run("git log @{u}..HEAD --oneline 2>&1");
+  const unpushed = capture("git", ["log", "@{u}..HEAD", "--oneline"]);
   if (unpushed === null || unpushed.includes("no upstream")) {
     console.log(`  ${color.dim("●")} No remote tracking branch`);
   } else if (unpushed === "") {
@@ -145,7 +152,7 @@ function showOpenCode() {
   }
 
   // Current branch
-  const branch = run("git branch --show-current 2>&1");
+  const branch = capture("git", ["branch", "--show-current"]);
   if (branch) {
     console.log(`  ${color.dim("●")} Branch: ${branch}`);
   }

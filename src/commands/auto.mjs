@@ -18,9 +18,8 @@
  *   mneme auto --port 4096              # Specify serve port
  */
 
-import { spawnSync } from "node:child_process";
-import { isPortOpen, startDoltServer } from "../dolt.mjs";
-import { has, log, color } from "../utils.mjs";
+import { hasCommand, isPortOpen, log, color, spawnTool } from "../utils.mjs";
+import { startDoltServer } from "../dolt.mjs";
 
 // ── Argument parsing ────────────────────────────────────────────────────────
 
@@ -91,14 +90,14 @@ ${color.bold("AGENT SYSTEM")}
 
 // ── Ensure Dolt is running ──────────────────────────────────────────────────
 
-function ensureDolt() {
-  if (!has("dolt")) {
+async function ensureDolt() {
+  if (!hasCommand("dolt")) {
     log.warn("dolt is not installed — beads task management will not work");
     return false;
   }
-  if (!isPortOpen()) {
+  if (!(await isPortOpen())) {
     log.info("Starting Dolt server...");
-    const ok = startDoltServer();
+    const ok = await startDoltServer();
     if (!ok) {
       log.warn("Failed to start Dolt server — beads tools may not work");
       return false;
@@ -110,11 +109,30 @@ function ensureDolt() {
 
 // ── Main ────────────────────────────────────────────────────────────────────
 
+/** Run opencode in the foreground and resolve with its exit code. */
+function runOpencodeForeground(args) {
+  return new Promise((resolve) => {
+    const child = spawnTool("opencode", args, {
+      stdio: "inherit",
+      cwd: process.cwd(),
+    });
+    child.on("error", (err) => {
+      log.fail(
+        err.code === "ENOENT"
+          ? "opencode is not installed. Install it with: npm install -g opencode-ai"
+          : `Failed to launch opencode: ${err.message}`,
+      );
+      resolve(1);
+    });
+    child.on("exit", (code) => resolve(code ?? 0));
+  });
+}
+
 export async function auto(argv) {
   const opts = parseArgs(argv);
 
   // Ensure Dolt is running for beads
-  ensureDolt();
+  await ensureDolt();
 
   if (opts.headless) {
     // Headless mode: opencode run
@@ -146,11 +164,7 @@ export async function auto(argv) {
     }
 
     log.info(`Running: opencode ${args.join(" ")}`);
-    const result = spawnSync("opencode", args, {
-      stdio: "inherit",
-      cwd: process.cwd(),
-    });
-    process.exit(result.status ?? 0);
+    process.exit(await runOpencodeForeground(args));
   } else {
     // TUI mode: opencode [goal]
     // If a goal is provided, we pass it as positional arg
@@ -181,10 +195,6 @@ export async function auto(argv) {
     );
     console.log();
 
-    const result = spawnSync("opencode", args, {
-      stdio: "inherit",
-      cwd: process.cwd(),
-    });
-    process.exit(result.status ?? 0);
+    process.exit(await runOpencodeForeground(args));
   }
 }

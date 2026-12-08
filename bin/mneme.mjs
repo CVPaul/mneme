@@ -171,7 +171,8 @@ Usage:
   mneme review <id> --reject    Reject proposal
 
   ${bold("Project health:")}
-  mneme init [cn]               Initialize mneme (cn = Chinese templates)
+  mneme init [cn] [--yes]       Initialize mneme (cn = Chinese templates;
+                                --yes = install missing deps automatically)
   mneme doctor                  Check dependencies and project health
   mneme status                  Show three-layer memory dashboard
   mneme compact                 Pre-compaction persistence check

@@ -186,6 +186,31 @@ Session end:
   Agent ──push──→ git (code + facts + task state)
 ```
 
+## Platform layer
+
+mneme runs on Windows, macOS and Linux, and every OS-specific concern is isolated in `src/platform.mjs`. Nothing outside that module may assume a POSIX shell.
+
+The reason is concrete: the first public releases shelled out to `command -v`, `ps aux`, `/dev/tcp`, `nohup`, `kill` and `curl | bash`. Those work on macOS and Linux, and every one of them fails on Windows — `mneme doctor` reported every dependency as missing even when git and OpenCode were installed.
+
+The platform layer provides:
+
+| Concern | POSIX | Windows |
+|---|---|---|
+| Executable lookup | `PATH` scan + `X_OK` | `PATH` scan + `PATHEXT` |
+| Running a command | `execFile` / `spawn` | `.cmd`/`.bat` shims are launched through `cmd.exe /d /s /c` with manual quoting |
+| Port open check | `node:net` connect | `node:net` connect |
+| Port → PID | `lsof -iTCP:<port> -sTCP:LISTEN`, `ss -ltnp` | `netstat -ano -p tcp` |
+| Process name | `ps -p <pid> -o comm=` | `tasklist /FI "PID eq <pid>" /FO CSV /NH` |
+| Terminate | `SIGTERM`, then `SIGKILL` | `taskkill /PID <pid> /T`, then `/F` |
+| Home directory | `$HOME` | `os.homedir()` |
+| Background server | detached `spawn`, stdio to log file | same |
+| PID tracking | `~/.mneme/run/dolt.json` | same |
+
+Two consequences follow for the rest of the codebase:
+
+1. **No shell strings.** Callers pass `(command, args[])`; quoting and shim resolution happen in one place.
+2. **Port checks are async.** They use `node:net`, so functions that probe or start servers are `async`.
+
 ## Technical dependencies
 
 mneme is a Node.js CLI with zero npm dependencies. It orchestrates these external tools:

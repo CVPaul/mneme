@@ -5,12 +5,22 @@
  * Mirrors the pattern in dolt.mjs — find, start, stop, status.
  */
 
-import { spawn } from "node:child_process";
-import { run, has } from "./utils.mjs";
+import {
+  findPidOnPort,
+  hasCommand,
+  isProcessAlive,
+  killProcess,
+  processName,
+  sleep,
+  spawnTool,
+} from "./utils.mjs";
 import { createClient } from "./opencode-client.mjs";
 
-/** Default port for opencode serve in auto mode. */
-export const OPENCODE_DEFAULT_PORT = 4097;
+/** Default port for opencode serve (override with MNEME_OPENCODE_PORT). */
+export const OPENCODE_DEFAULT_PORT = parseInt(
+  process.env.MNEME_OPENCODE_PORT || "4097",
+  10,
+);
 
 /**
  * Parse "provider/model" string into { providerID, modelID }.
@@ -24,41 +34,24 @@ export function parseModelSpec(spec) {
 }
 
 /**
- * Find a running opencode serve process on any port.
+ * Find a running opencode serve process.
  * Returns { pid, port, proc } or null.
+ *
+ * Identification is by listening port plus process name — `ps aux` does not
+ * exist on Windows and cannot be used to match command lines portably.
  */
 export function findOpencodeProcess(port = null) {
-  const psOutput = run("ps aux 2>/dev/null") ?? "";
-  // Match "opencode serve" specifically — not "language-server" etc.
-  const lines = psOutput.split("\n").filter(
-    (l) =>
-      /\bopencode\b.*\bserve\b/.test(l) &&
-      !l.includes("language-server") &&
-      !l.includes("grep") &&
-      !l.includes("bash -c"),
-  );
+  const targetPort = port ?? OPENCODE_DEFAULT_PORT;
+  const pid = findPidOnPort(targetPort);
+  if (!pid) return null;
 
-  if (lines.length === 0) return null;
-
-  for (const line of lines) {
-    const fields = line.trim().split(/\s+/);
-    const pid = fields[1];
-    // Extract --port from the command line
-    const portMatch = line.match(/--port\s+(\d+)/);
-    const procPort = portMatch ? parseInt(portMatch[1], 10) : null;
-
-    if (port !== null && procPort !== null && procPort !== port) {
-      continue; // wrong port, skip
-    }
-
-    return { pid, port: procPort, proc: line, allLines: lines };
+  const name = processName(pid);
+  // opencode runs as its own binary, or as node when installed from npm.
+  if (name && !name.includes("opencode") && !name.includes("node")) {
+    return null;
   }
 
-  // If port filter didn't match, return first process anyway
-  if (port !== null && lines.length > 0) return null;
-
-  const fields = lines[0].trim().split(/\s+/);
-  return { pid: fields[1], port: null, proc: lines[0], allLines: lines };
+  return { pid, port: targetPort, proc: name || String(pid) };
 }
 
 /**
@@ -90,9 +83,10 @@ export async function startOpencodeServer(opts = {}) {
   const timeout = opts.timeout || 30_000;
   const detached = opts.detached ?? false;
 
-  if (!has("opencode")) {
+  if (!hasCommand("opencode")) {
     throw new Error(
-      "opencode is not installed. Run: curl -fsSL https://opencode.ai/install | bash",
+      "opencode is not installed. Install it with:\n  npm install -g opencode-ai\n" +
+        "Then re-run `mneme doctor` to verify.",
     );
   }
 
@@ -116,10 +110,11 @@ export async function startOpencodeServer(opts = {}) {
     ? ["ignore", "ignore", "ignore"]
     : ["ignore", "pipe", "pipe"];
 
-  const serverProcess = spawn("opencode", ["serve", "--port", String(port)], {
-    stdio,
-    detached,
-  });
+  const serverProcess = spawnTool(
+    "opencode",
+    ["serve", "--port", String(port)],
+    { stdio, detached },
+  );
 
   // If detached, unref so parent can exit
   if (detached) {
@@ -181,24 +176,16 @@ export async function startOpencodeServer(opts = {}) {
  * Stop an opencode serve process by port or PID.
  * Returns true if successfully stopped.
  */
-export function stopOpencodeServer(port = null) {
+export async function stopOpencodeServer(port = null) {
   const info = findOpencodeProcess(port);
-  if (!info) return false;
+  if (!info) return true;
 
-  const pids = info.allLines
-    .map((l) => l.trim().split(/\s+/)[1])
-    .filter(Boolean);
-
-  for (const pid of pids) {
-    run(`kill ${pid} 2>/dev/null`);
+  await killProcess(info.pid);
+  for (let i = 0; i < 20; i++) {
+    if (!isProcessAlive(info.pid)) return true;
+    await sleep(100);
   }
-
-  // Wait briefly for process to exit
-  run("sleep 1");
-
-  // Verify it's gone
-  const after = findOpencodeProcess(port);
-  return !after;
+  return !isProcessAlive(info.pid);
 }
 
 /**

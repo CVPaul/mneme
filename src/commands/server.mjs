@@ -25,17 +25,17 @@ import {
   startOpencodeServer,
   stopOpencodeServer,
 } from "../opencode-server.mjs";
-import { has, log, color } from "../utils.mjs";
+import { hasCommand, log, color } from "../utils.mjs";
 
 // ── Dolt management ─────────────────────────────────────────────────────────
 
-function showDoltStatus() {
-  if (!has("dolt")) {
+async function showDoltStatus() {
+  if (!hasCommand("dolt")) {
     log.fail("dolt is not installed");
     return false;
   }
 
-  const open = isPortOpen();
+  const open = await isPortOpen();
   if (!open) {
     console.log(
       `  ${color.bold("dolt")}      ${color.red("stopped")} ${color.dim(`(port ${DOLT_PORT})`)}`,
@@ -66,13 +66,13 @@ function showDoltStatus() {
   }
 }
 
-function doltStart() {
-  if (!has("dolt")) {
+async function doltStart() {
+  if (!hasCommand("dolt")) {
     log.fail("dolt is not installed. Run 'mneme init' or install manually.");
     return false;
   }
 
-  if (isPortOpen()) {
+  if (await isPortOpen()) {
     const info = findDoltProcess();
     if (info && info.dataDir === DOLT_DATA_DIR) {
       log.ok(
@@ -84,7 +84,7 @@ function doltStart() {
       log.warn(
         `dolt on port ${DOLT_PORT} uses different data-dir (${info.dataDir}), restarting...`,
       );
-      killDoltProcess();
+      await killDoltProcess();
     } else {
       log.fail(
         `Port ${DOLT_PORT} is in use by a non-dolt process. Set MNEME_DOLT_PORT to use a different port.`,
@@ -96,7 +96,7 @@ function doltStart() {
   log.info(
     `Starting dolt server (port ${DOLT_PORT}, data-dir ${DOLT_DATA_DIR})...`,
   );
-  if (startDoltServer()) {
+  if (await startDoltServer()) {
     log.ok(`dolt started ${color.dim(`(port ${DOLT_PORT})`)}`);
     return true;
   } else {
@@ -105,8 +105,8 @@ function doltStart() {
   }
 }
 
-function doltStop() {
-  if (!isPortOpen()) {
+async function doltStop() {
+  if (!(await isPortOpen())) {
     log.info("dolt is not running.");
     return true;
   }
@@ -116,29 +116,28 @@ function doltStop() {
     return false;
   }
   log.info(`Stopping dolt (PID ${info.pid})...`);
-  if (killDoltProcess()) {
+  if (await killDoltProcess()) {
     log.ok("dolt stopped.");
     return true;
   } else {
-    log.fail("Failed to stop dolt. Try: kill " + info.pid);
+    log.fail(
+      `Failed to stop dolt (PID ${info.pid}). Stop it manually, then run 'mneme ps'.`,
+    );
     return false;
   }
 }
 
 // ── OpenCode management ─────────────────────────────────────────────────────
 
-const OC_PORT = parseInt(
-  process.env.MNEME_OPENCODE_PORT || String(OPENCODE_DEFAULT_PORT),
-  10,
-);
+const OC_PORT = OPENCODE_DEFAULT_PORT;
 
 async function showOpencodeStatus() {
-  if (!has("opencode")) {
+  if (!hasCommand("opencode")) {
     log.fail("opencode is not installed");
     return false;
   }
 
-  const info = findOpencodeProcess();
+  const info = findOpencodeProcess(OC_PORT);
   if (!info) {
     console.log(
       `  ${color.bold("opencode")}  ${color.red("stopped")}`,
@@ -163,9 +162,9 @@ async function showOpencodeStatus() {
 }
 
 async function opencodeStart() {
-  if (!has("opencode")) {
+  if (!hasCommand("opencode")) {
     log.fail(
-      "opencode is not installed. Run: curl -fsSL https://opencode.ai/install | bash",
+      "opencode is not installed. Install it with: npm install -g opencode-ai",
     );
     return false;
   }
@@ -191,18 +190,20 @@ async function opencodeStart() {
   }
 }
 
-function opencodeStop() {
-  const info = findOpencodeProcess();
+async function opencodeStop() {
+  const info = findOpencodeProcess(OC_PORT);
   if (!info) {
     log.info("opencode is not running.");
     return true;
   }
   log.info(`Stopping opencode (PID ${info.pid})...`);
-  if (stopOpencodeServer()) {
+  if (await stopOpencodeServer(OC_PORT)) {
     log.ok("opencode stopped.");
     return true;
   } else {
-    log.fail("Failed to stop opencode. Try: kill " + info.pid);
+    log.fail(
+      `Failed to stop opencode (PID ${info.pid}). Stop it manually, then run 'mneme ps'.`,
+    );
     return false;
   }
 }
@@ -212,7 +213,7 @@ function opencodeStop() {
 async function showStatus(target) {
   console.log(`\n${color.bold("mneme server status")}\n`);
   if (target === "dolt" || target === "all") {
-    showDoltStatus();
+    await showDoltStatus();
   }
   if (target === "opencode" || target === "all") {
     await showOpencodeStatus();
@@ -222,7 +223,7 @@ async function showStatus(target) {
 
 async function doStart(target) {
   if (target === "dolt" || target === "all") {
-    doltStart();
+    await doltStart();
   }
   if (target === "opencode" || target === "all") {
     await opencodeStart();
@@ -231,10 +232,10 @@ async function doStart(target) {
 
 async function doStop(target) {
   if (target === "opencode" || target === "all") {
-    opencodeStop();
+    await opencodeStop();
   }
   if (target === "dolt" || target === "all") {
-    doltStop();
+    await doltStop();
   }
 }
 

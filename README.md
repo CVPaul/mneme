@@ -1,189 +1,169 @@
 # mneme
 
-**Three-layer memory architecture for AI coding agents.**
+**Persistent, three-layer memory for AI coding agents.**
 
-mneme separates long-lived facts, persistent work state, and disposable execution context, allowing AI coding agents to survive context compaction without relying on vector memory or RAG.
+AI coding agents forget. Every session starts by re-deriving architecture decisions, re-reading what it already concluded, and re-discovering the same pitfalls. Compaction makes it worse: the moment the context window fills up, in-flight task state disappears.
 
-mneme gives coding agents (like [OpenCode](https://opencode.ai)) persistent memory across sessions. It separates long-term facts, task state, and short-term execution into three distinct layers — so agents stop forgetting decisions, losing progress, and repeating work.
-
-## The problem
-
-AI coding agents work in sessions. Each session has a context window that fills up and gets compacted. When that happens:
-
-- **Architectural decisions get forgotten.** The agent re-analyzes problems it already solved.
-- **Task progress is lost.** The agent doesn't know what it finished yesterday.
-- **Lessons disappear.** The agent hits the same pitfalls again.
-
-Prompt engineering doesn't fix this. The issue is structural: agents have no separation between things that must survive forever, things that must survive across sessions, and things that only matter right now.
-
-## The solution: three layers
+mneme fixes this structurally instead of with more prompt engineering. It separates the three kinds of information an agent deals with — facts that must never change silently, task state that must survive across sessions, and execution context that is meant to be thrown away — and gives each one its own layer, its own storage, and its own rules.
 
 ```
-┌─────────────────────────────────────────┐
-│  Ledger   — Facts     (long-term)     │  survives forever
-├─────────────────────────────────────────┤
-│  Beads      — Tasks     (mid-term)      │  survives across sessions
-├─────────────────────────────────────────┤
-│  OpenCode   — Execution (short-term)    │  lives within one session
-└─────────────────────────────────────────┘
+┌──────────────────────────────────────────────┐
+│  Ledger    facts      (project lifetime)     │  survives forever
+├──────────────────────────────────────────────┤
+│  Beads     tasks      (cross-session)        │  survives compaction
+├──────────────────────────────────────────────┤
+│  OpenCode  execution  (single session)       │  disposable by design
+└──────────────────────────────────────────────┘
 ```
 
-| Layer | What it stores | Lifetime | Example |
-|-------|---------------|----------|---------|
-| **Ledger** | Verified engineering facts — architecture decisions, constraints, pitfalls | Project lifetime | "Database must use PostgreSQL" |
-| **Beads** | Task state — what's done, what's blocked, what's next | Cross-session | "Auth module: JWT signing done, verification pending" |
-| **OpenCode** | Current execution context — code analysis, file edits | Single session | "This function's third parameter is timeout" |
+| Layer | Stores | Lifetime | Example |
+|---|---|---|---|
+| **Ledger** | Verified engineering facts: architecture decisions, invariants, performance rules, pitfalls | Project lifetime | "The payments API requires idempotency keys" |
+| **Beads** | Task state: what is done, blocked, next; dependency graph; notes | Across sessions | "Auth: JWT signing done, verification pending" |
+| **OpenCode** | Working context: code analysis, edits, command output | One session | "This function's third argument is a timeout" |
 
-Each layer has clear ownership. Facts can't be modified without human approval. Tasks are managed through a dependency-aware tracker. Execution context is disposable.
+Two rules keep the layers honest:
 
-## Quick start
+1. **Agents cannot write facts directly.** They propose; a human approves with `mneme review`. Everything in `.ledger/facts/` has passed through a person.
+2. **Task state never lives in the conversation.** It lives in Beads, so compaction cannot destroy it.
 
-Prerequisites: [Node.js](https://nodejs.org/) >= 18, [Git](https://git-scm.com/), [OpenCode](https://opencode.ai)
+## Install
+
+Requires **Node.js 18+**. Git is required; [Dolt](https://www.dolthub.com/) and [bd (beads)](https://github.com/steveyegge/beads) are needed for the task layer, and [OpenCode](https://opencode.ai) for the agent layer.
 
 ```bash
 npm install -g @xqli02/mneme
-
-cd your-project
-mneme init
-mneme
 ```
 
-`mneme init` sets up everything in one command:
-1. Installs [Dolt](https://www.dolthub.com/repositories) and [bd](https://github.com/steveyegge/beads) if missing
-2. Initializes a git repo (if needed)
-3. Creates the three-layer structure (`.ledger/`, `.beads/`, `AGENTS.md`)
-4. Scaffolds OpenCode integration files (`opencode.json`, `.opencode/plugins/mneme.ts`, `.opencode/oh-my-opencode.jsonc`)
-5. Installs plugin dependencies (oh-my-opencode, mneme plugin)
-6. Starts the task database
+### Platform support
 
-That's it. Run `mneme` to launch the agent, or `mneme doctor` to verify your setup.
+| Platform | Status | Notes |
+|---|---|---|
+| Windows 10/11 | ✅ Verified | Process, port and path handling tested on Windows 11 (Node 22) |
+| macOS | ✅ Supported | Uses `lsof` for port→PID, `brew` for optional installs |
+| Linux | ✅ Supported | Uses `lsof`/`ss`, `apt`/`dnf`/`pacman` for optional installs |
 
-## How it works
+mneme has **zero npm dependencies** — everything above is Node built-ins plus those external tools.
 
-### Agent orchestration
-
-mneme uses [oh-my-opencode](https://github.com/nickarora/oh-my-opencode) as the agent orchestration layer inside OpenCode. This provides a multi-agent system with specialized agents:
-
-- **Sisyphus** — primary coding agent (claude-opus-4.6)
-- **Hephaestus** — deep analysis and architecture tasks
-- **Prometheus** — fast planning and quick tasks (gpt-4.1)
-- **Atlas** — large-scale refactoring
-
-The mneme plugin (`.opencode/plugins/mneme.ts`) exposes 12 tools to these agents, giving them direct access to the Ledger and Beads layers.
-
-### Every session starts the same way
-
-The agent reads facts, checks tasks, picks one to focus on — all through mneme tools:
-
-```
-mneme_facts         → Read long-term facts (agent does this automatically)
-mneme_ready         → See which tasks have no blockers
-mneme_update        → Claim a task (set status to in_progress)
-```
-
-### During work
-
-The agent records progress and creates sub-tasks as it goes:
-
-```
-mneme_update        → Record progress notes on the current task
-mneme_create        → Create a new sub-task
-mneme_dep           → Link dependencies between tasks
-```
-
-### When done
-
-```
-mneme_close         → Close a completed task with a summary
-```
-
-### New facts require approval
-
-Agents can propose facts, but only humans can approve them:
+## Quick start
 
 ```bash
-# Agent proposes via mneme_propose_fact tool
-# Human reviews on the command line:
-mneme review                    # List pending proposals
-mneme review <id> --approve     # Write to facts
+cd your-project
+mneme init        # check deps, scaffold .ledger/, AGENTS.md, OpenCode integration
+mneme             # launch the agent TUI
 ```
+
+`mneme init` is safe to re-run: existing files are left alone, and missing ones are created.
+
+If a dependency is missing, `init` tells you how to install it and continues with the rest of the setup. Add `--yes` to let mneme attempt the install itself:
+
+```bash
+mneme init --yes          # attempt installs (winget / brew / npm)
+mneme init cn             # scaffold Chinese templates
+mneme init cn --yes
+```
+
+## How it works day to day
+
+The agent gets 12 tools through the OpenCode plugin, so it never has to shell out:
+
+| Tool | Purpose |
+|---|---|
+| `mneme_facts` | Read the Ledger at session start |
+| `mneme_ready`, `mneme_list` | See available / active work |
+| `mneme_update` | Claim a task, record progress notes |
+| `mneme_create`, `mneme_dep` | Break work down, link dependencies |
+| `mneme_close` | Finish a task with a summary |
+| `mneme_propose_fact` | Propose a fact (queued for human review) |
+| `mneme_status`, `mneme_doctor` | Inspect state and health |
+
+A compaction hook injects the current task state and a facts overview into the compaction context, so the agent re-enters the session oriented rather than blind.
 
 ### Autonomous mode
 
-`mneme auto` launches OpenCode with the full multi-agent system and mneme tools:
-
 ```bash
-mneme auto                      # Launch OpenCode TUI with mneme tools
-mneme auto "Build auth module"  # Start with a specific goal (headless)
+mneme auto                   # OpenCode TUI with mneme tools
+mneme auto "Build auth"      # start with a goal
+mneme auto --headless "..."  # non-interactive run
 ```
 
 ## CLI reference
 
-```
-mneme                           Launch OpenCode TUI
-mneme init [cn]                 Initialize mneme (cn = Chinese templates)
-mneme doctor                    Check dependencies and project health
-mneme status                    Three-layer memory dashboard
-mneme auto [goal]               Launch OpenCode with mneme tools
+| Command | What it does |
+|---|---|
+| `mneme` | Launch the OpenCode TUI |
+| `mneme init [cn] [--yes]` | Scaffold the three layers, install optional deps |
+| `mneme doctor` | Check dependencies and project health |
+| `mneme status` | Three-layer dashboard |
+| `mneme compact` | Pre-compaction persistence check |
+| `mneme facts [name] [--stats]` | Read Ledger facts |
+| `mneme propose` / `mneme review` | Fact proposal and human approval |
+| `mneme ready` / `list` / `show` | Task queries |
+| `mneme create` / `update` / `close` / `dep` | Task mutations |
+| `mneme up` / `down` / `ps` / `restart [dolt\|opencode\|all]` | Manage background servers |
+| `mneme run [message]` | Run the agent non-interactively |
+| `mneme version` | Print version |
 
-mneme facts [name] [--stats]    View long-term facts
-mneme propose --file=... ...    Propose a new fact
-mneme review [id] [--approve]   Review pending proposals
+### Environment variables
 
-mneme ready                     Tasks with no blockers
-mneme list [--status=STATUS]    List tasks
-mneme show <id>                 Task details
-mneme create --title="..."      Create a task
-mneme update <id> [--notes=..]  Update a task
-mneme close <id> [--reason=..]  Close a task
-mneme blocked                   Show blocked tasks
-mneme dep add <child> <parent>  Add dependency
+| Variable | Default | Meaning |
+|---|---|---|
+| `MNEME_DOLT_PORT` | `3307` | Port for the shared Dolt server |
+| `MNEME_DOLT_DATA_DIR` | `~/.dolt/databases` | Where Dolt databases live |
+| `MNEME_OPENCODE_PORT` | `4097` | Port for `opencode serve` |
+| `FORCE_COLOR` | — | Set to `0` to disable ANSI colors |
 
-mneme up/down/ps/restart        Manage servers (dolt + opencode)
-mneme run [message]             Run agent non-interactively
-mneme compact                   Pre-compaction persistence check
-mneme version                   Print version
-```
-
-## Project structure
-
-After `mneme init`, your project contains:
+## Project layout after init
 
 ```
-opencode.json                    OpenCode config (plugin + model)
-AGENTS.md                        Agent behavior rules and routing logic
+opencode.json                 OpenCode config (plugin + default model)
+AGENTS.md                     Agent rules: what it may and may not do
 .ledger/
-  facts/                         Long-term facts (architecture, constraints, pitfalls)
-  proposals/                     Pending fact proposals awaiting human review
-.beads/                          Task database (managed by bd, backed by Dolt)
+  facts/                      Long-term facts (human-approved only)
+  proposals/                  Pending fact proposals
+.beads/                       Task database (git-backed, via bd + Dolt)
 .opencode/
-  prompt.md                      Session startup prompt for the agent
-  plugins/
-    mneme.ts                     mneme plugin — exposes 12 tools to agents
-  oh-my-opencode.jsonc           Agent/model routing configuration
-  package.json                   Plugin dependencies
+  prompt.md                   Session startup prompt
+  plugins/mneme.ts            The 12 mneme tools + compaction hook
+  oh-my-opencode.jsonc        Agent/model routing
 ```
 
-## What mneme is
+## Troubleshooting
 
-- A CLI that unifies agent execution, task tracking, and fact management
-- A structure that gives agents persistent memory without custom infrastructure
-- A workflow where humans stay in control of long-term decisions
+**`mneme doctor` says a tool is missing but it is installed**
+mneme resolves tools from `PATH`. On Windows, npm-installed CLIs are `.cmd` shims — if you installed with a different Node version manager, reinstall the package in the same shell where you run mneme.
+
+**Port 3307 is already in use**
+Another Dolt (or another process) owns the port. Either stop it or run with `MNEME_DOLT_PORT=3308`.
+
+**The task layer is empty after init**
+That means Dolt or `bd` was missing at init time. Install one of them, then run `mneme up dolt` followed by `mneme doctor`.
+
+**Agent starts but never reads facts**
+Check that `.opencode/plugins/mneme.ts` and `opencode.json` were scaffolded, and that `.opencode/node_modules` exists. Re-run `mneme init` if not.
+
+## Design principles
+
+- **No RAG.** Facts are curated and human-approved, not retrieved by embedding similarity. A wrong fact stays wrong until someone fixes it, and that is the point.
+- **No daemon, no database you have to run yourself.** The only stateful piece is Dolt, and mneme manages it.
+- **No dependencies.** One CLI, Node built-ins only, so it works in locked-down environments.
+- **Your repository stays yours.** Facts and tasks are plain files and a git-backed DB; you can diff, review and revert them.
 
 ## What mneme is not
 
-- Not a new AI model or agent — it wraps [OpenCode](https://opencode.ai) with [oh-my-opencode](https://github.com/nickarora/oh-my-opencode)
-- Not a RAG system — facts are curated, not retrieved from embeddings
-- Not a framework — it's a single CLI with zero npm dependencies
-- Not opinionated about your code — it only manages agent memory
+- Not a model or an agent — it wraps [OpenCode](https://opencode.ai) + [oh-my-opencode](https://github.com/nickarora/oh-my-opencode)
+- Not a vector store or a RAG pipeline
+- Not a framework — there is no SDK to adopt, only a CLI and a directory layout
 
 ## Example
 
-See [examples/basic/](examples/basic/) for a complete example of what a mneme-managed project looks like after initialization, with realistic facts filled in for a hypothetical todo-api project.
+See [`examples/basic/`](examples/basic/) for a fully scaffolded project with realistic facts filled in for a hypothetical todo API.
 
-## Architecture
+## Docs
 
-See [ARCHITECTURE.md](ARCHITECTURE.md) for the full design document.
+- [`ARCHITECTURE.md`](ARCHITECTURE.md) — design of the three layers, data flow, and the platform layer
+- [`CHANGELOG.md`](CHANGELOG.md) — release history
+- [`AGENTS.md`](AGENTS.md) — the rules agents follow inside a mneme project
 
 ## License
 

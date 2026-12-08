@@ -9,7 +9,13 @@
  */
 
 import { existsSync } from "node:fs";
-import { run, log, color } from "../utils.mjs";
+import { execTool, log, color } from "../utils.mjs";
+
+/** Run git/bd and normalise failure to null. */
+function capture(cmd, args) {
+  const res = execTool(cmd, args, { timeout: 30_000 });
+  return res.ok ? res.stdout : null;
+}
 
 export async function compact() {
   console.log(
@@ -21,7 +27,7 @@ export async function compact() {
 
   // Check 1: Uncommitted changes
   console.log(color.bold("Git state:"));
-  const status = run("git status --porcelain 2>&1");
+  const status = capture("git", ["status", "--porcelain"]);
   if (status === null) {
     log.warn("Not a git repository");
     warnings++;
@@ -43,7 +49,7 @@ export async function compact() {
   }
 
   // Check 2: Unpushed commits
-  const unpushed = run("git log @{u}..HEAD --oneline 2>&1");
+  const unpushed = capture("git", ["log", "@{u}..HEAD", "--oneline"]);
   if (unpushed && !unpushed.includes("no upstream") && unpushed !== "") {
     const count = unpushed.split("\n").filter(Boolean).length;
     log.warn(`${count} unpushed commit(s) — push before compaction`);
@@ -59,7 +65,7 @@ export async function compact() {
     log.warn("Beads not initialized");
     warnings++;
   } else {
-    const ipOut = run("bd list --status=in_progress 2>&1");
+    const ipOut = capture("bd", ["list", "--status=in_progress"]);
     if (!ipOut || ipOut.includes("No issues")) {
       log.ok("No in-progress beads (nothing to persist)");
       passes++;
@@ -88,7 +94,7 @@ export async function compact() {
     }
 
     // Check for open beads that might need status update
-    const openOut = run("bd list --status=open 2>&1");
+    const openOut = capture("bd", ["list", "--status=open"]);
     if (openOut && !openOut.includes("No issues")) {
       const openLines = openOut
         .split("\n")
