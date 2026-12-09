@@ -21,6 +21,9 @@
   ],
   "author": "CVPaul",
   "license": "MIT",
+  "scripts": {
+    "bench": "node bench/run.mjs"
+  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/CVPaul/mneme.git"

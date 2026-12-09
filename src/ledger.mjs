@@ -336,15 +336,31 @@ export function scoreFact(proposalTokens, fact) {
       if (/^[A-Z]/.test(m[0]) && m[0].length > 1) properNounTokens.add(stem(m[0].toLowerCase()));
     }
     const properNoun = properNounTokens.size > 0;
-    for (const token of properNounTokens) {
-      if (proposalTokens.has(token)) {
-        // Naming the technology is decisive even if the rest of the option
-        // ("front matter") is phrased differently.
-        score = Math.max(score, 0.45);
-        break;
+
+    let sharedCount = 0;
+    for (const token of optionTokens) if (proposalTokens.has(token)) sharedCount++;
+
+    if (properNoun) {
+      let named = false;
+      for (const token of properNounTokens) {
+        if (proposalTokens.has(token)) {
+          named = true;
+          break;
+        }
       }
+      if (named) {
+        // Naming the technology is decisive when the option is essentially the
+        // name ("SQLite"), when the rest of the option comes along too ("Redis
+        // lock around the claim path"), or when the proposal is about the same
+        // subject ("a YAML parser for fact metadata"). A technology mentioned
+        // while doing something else ("cache exchange rates in Redis") is not
+        // a re-litigation, so it only earns a hint.
+        const decisive = sharedCount >= 2 || optionTokens.size <= 2 || sharesContext;
+        score = Math.max(score, decisive ? 0.45 : 0.25);
+      }
+    } else if (!sharesContext) {
+      score *= 0.4;
     }
-    if (!properNoun && !sharesContext) score *= 0.4;
 
     candidates.push({
       scope: "rejected",

@@ -28,6 +28,15 @@ makes `mneme check` inert exactly where it matters most: on the project's own fa
 - **Guidance on phrasing rejections** — the `--rejected` option must be written the
   way the next agent would *propose* it, not the way you explain it afterwards.
   `check` matches the text before the dash against real proposals.
+- **A probe corpus, and a number instead of a claim** — `bench/` holds 30 probes
+  over two fixture ledgers (English payments, Chinese frontend) and reports what
+  the guardrail catches: 18/20 re-litigations, 0/10 unrelated proposals blocked.
+  `npm run bench` is also a regression gate. The two misses are documented as
+  limits (cross-language, option wording) rather than tuned away.
+- **Naming a technology no longer means "conflict" on its own** — a mention earns
+  a conflict only when the option is essentially that name, when the rest of the
+  option comes along, or when the proposal is about the same subject. Caching
+  exchange rates *in Redis* is not re-litigating a decision about a *Redis lock*.
 
 ## v0.3.0 — Decisions, not just facts
 

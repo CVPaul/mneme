@@ -1,0 +1,30 @@
+{"fixture":"payments","proposal":"add a Redis lock around the claim path","expect":"conflict","fact":"F-pay01","why":"names the rejected lock directly"}
+{"fixture":"payments","proposal":"switch task claiming to SQLite","expect":"conflict","fact":"F-pay01","why":"rejected database named"}
+{"fixture":"payments","proposal":"use an in-process mutex to serialise job claims","expect":"conflict","fact":"F-pay01","why":"rejected alternative, common noun plus shared context"}
+{"fixture":"payments","proposal":"store amounts as floating point dollars","expect":"conflict","fact":"F-pay02","why":"rejected representation named"}
+{"fixture":"payments","proposal":"把金额改成浮点数存","expect":"conflict","fact":"F-pay02","why":"CJK paraphrase of the same reversal","known":"cross-language: the ledger entry is English, and check matches tokens, not translations"}
+{"fixture":"payments","proposal":"use header-based API versioning","expect":"conflict","fact":"F-pay03","why":"rejected scheme named"}
+{"fixture":"payments","proposal":"implement exactly-once delivery in the consumer","expect":"conflict","fact":"F-pay04","why":"rejected guarantee named"}
+{"fixture":"payments","proposal":"store sessions server-side so we can revoke them","expect":"conflict","fact":"F-pay05","why":"rejected storage named"}
+{"fixture":"payments","proposal":"move config into a YAML file per environment","expect":"conflict","fact":"F-pay06","why":"rejected config source named"}
+{"fixture":"payments","proposal":"commit a .env file so new devs can start faster","expect":"conflict","fact":"F-pay06","why":"dotenv named, intent is friendly not adversarial","known":"option wording: the entry says 'dotenv', the proposal says '.env file' — list both spellings in --rejected"}
+{"fixture":"payments","proposal":"add down migrations so we can roll back a bad deploy","expect":"conflict","fact":"F-pay07","why":"rejected migration style named"}
+{"fixture":"payments","proposal":"switch the ORM to auto-sync the schema","expect":"conflict","fact":"F-pay07","why":"rejected tool named"}
+{"fixture":"payments","proposal":"write logs to rotated files on disk","expect":"conflict","fact":"F-pay08","why":"rejected sink named"}
+{"fixture":"payments","proposal":"add retry with exponential backoff to the webhook sender","expect":"clean","why":"unrelated improvement"}
+{"fixture":"payments","proposal":"raise the connection pool size to 20","expect":"clean","why":"unrelated tuning"}
+{"fixture":"payments","proposal":"cache exchange rates in Redis for 60 seconds","expect":"clean","why":"names Redis for an unrelated purpose"}
+{"fixture":"payments","proposal":"add a /v1/charges endpoint next to /v1/payments","expect":"clean","why":"works inside the decided versioning scheme"}
+{"fixture":"payments","proposal":"add a money formatting helper for the UI","expect":"clean","why":"mentions money, does not change the representation"}
+{"fixture":"payments","proposal":"add a metrics endpoint","expect":"clean","why":"unrelated"}
+{"fixture":"webapp","proposal":"把状态管理换成 Redux","expect":"conflict","fact":"F-web01","why":"rejected library named"}
+{"fixture":"webapp","proposal":"用 MobX 管理表单状态","expect":"conflict","fact":"F-web01","why":"rejected library named, narrower scope"}
+{"fixture":"webapp","proposal":"样式改用 styled-components","expect":"conflict","fact":"F-web03","why":"rejected approach named"}
+{"fixture":"webapp","proposal":"数据请求换成 SWR","expect":"conflict","fact":"F-web04","why":"rejected library named"}
+{"fixture":"webapp","proposal":"换成 Jest 跑单测","expect":"conflict","fact":"F-web05","why":"rejected runner named"}
+{"fixture":"webapp","proposal":"部署到 Vercel","expect":"conflict","fact":"F-web06","why":"rejected host named"}
+{"fixture":"webapp","proposal":"用 React Router 替换现在的路由","expect":"conflict","fact":"F-web02","why":"rejected router named"}
+{"fixture":"webapp","proposal":"给查询加上 30 秒 staleTime","expect":"clean","why":"tuning the decided library"}
+{"fixture":"webapp","proposal":"把按钮组件抽到 components/ui","expect":"clean","why":"unrelated refactor"}
+{"fixture":"webapp","proposal":"加一个 dark mode 切换","expect":"clean","why":"unrelated feature"}
+{"fixture":"webapp","proposal":"把构建换成 esbuild 直出","expect":"clean","why":"unrelated tooling change"}

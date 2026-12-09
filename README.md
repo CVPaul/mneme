@@ -43,6 +43,31 @@ CONFLICT 1.00  F-pg001  Task claiming uses PostgreSQL advisory locks
 
 Exit code `2`. The fact wins. If the agent believes the fact is outdated, it must say so to a human — it cannot quietly override it. This is the difference between a memory that is merely *available* and a decision that is *enforced*.
 
+### How well the guardrail works
+
+The repo ships a probe corpus: 30 sentences an agent might emit in a fresh session, run against two fixture ledgers (an English payments service, a Chinese frontend). Each probe states what the ledger *should* say. Probes were written before the run and are not edited to improve the score:
+
+```
+probes              30  (20 conflict, 10 clean)
+caught              18/20 (recall 90%)
+false positives      0/10 (precision 100%)
+known limits         2/20
+```
+
+The two misses are documented rather than tuned away:
+
+- **Cross-language.** The ledger entry is English (`floating point dollars`) and the proposal Chinese (`把金额改成浮点数存`). `check` matches tokens, not translations, so it does not cross languages.
+- **Option wording.** The entry says `dotenv`, the proposal says `.env file`. Both name the same thing; the lookup does not know that. Listing both spellings in `--rejected` fixes it.
+
+Run it yourself — it is also a regression gate (exit `1` on any miss or false positive):
+
+```bash
+npm run bench          # table + summary
+npm run bench -- --verbose   # scores and the matched text
+```
+
+This measures the guardrail, not an agent's inclination to re-litigate. A model that ignores `mneme check` is out of scope for any number here.
+
 ## Install
 
 Requires **Node.js 18+**. Git is required; [Dolt](https://www.dolthub.com/) and [bd (beads)](https://github.com/steveyegge/beads) are needed for the task layer, and [OpenCode](https://opencode.ai) for the agent layer.
