@@ -318,12 +318,32 @@ export function scoreFact(proposalTokens, fact) {
   for (const rejected of fact.meta.rejected || []) {
     const option = optionName(rejected);
     const optionTokens = tokenize(option);
-    let score = coverage(optionTokens, proposalTokens);
+
+    // Two readings of the same question:
+    //   cov1 — how much of the rejected option the proposal mentions
+    //   cov2 — how much of the proposal is *about* that option
+    // Long option text (a list of symptoms) drowns cov1, while a short
+    // proposal drowns cov2. Taking the stronger of the two handles both.
+    const cov1 = coverage(optionTokens, proposalTokens);
+    const cov2 = coverage(proposalTokens, optionTokens) * 0.8;
+    let score = Math.max(cov1, cov2);
 
     // A proper noun (SQLite, GraphQL) identifies the option on its own.
     // A common noun ("in-process mutex") needs supporting context, otherwise
     // every proposal mentioning a mutex would collide with this fact.
-    const properNoun = /[A-Z][a-z]/.test(option) || /\b[A-Z]{2,}\b/.test(option);
+    const properNounTokens = new Set();
+    for (const m of option.matchAll(/[A-Za-z][A-Za-z0-9_+.#-]*/g)) {
+      if (/^[A-Z]/.test(m[0]) && m[0].length > 1) properNounTokens.add(stem(m[0].toLowerCase()));
+    }
+    const properNoun = properNounTokens.size > 0;
+    for (const token of properNounTokens) {
+      if (proposalTokens.has(token)) {
+        // Naming the technology is decisive even if the rest of the option
+        // ("front matter") is phrased differently.
+        score = Math.max(score, 0.45);
+        break;
+      }
+    }
     if (!properNoun && !sharesContext) score *= 0.4;
 
     candidates.push({

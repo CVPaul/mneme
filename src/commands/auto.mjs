@@ -19,7 +19,7 @@
  */
 
 import { hasCommand, isPortOpen, log, color, spawnTool } from "../utils.mjs";
-import { startDoltServer } from "../dolt.mjs";
+import { startDoltServer, DOLT_PORT } from "../dolt.mjs";
 
 // ── Argument parsing ────────────────────────────────────────────────────────
 
@@ -95,7 +95,7 @@ async function ensureDolt() {
     log.warn("dolt is not installed — beads task management will not work");
     return false;
   }
-  if (!(await isPortOpen())) {
+  if (!(await isPortOpen(DOLT_PORT))) {
     log.info("Starting Dolt server...");
     const ok = await startDoltServer();
     if (!ok) {

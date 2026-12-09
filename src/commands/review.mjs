@@ -178,6 +178,38 @@ function buildEntry(proposal, source) {
  */
 function approveProposal(proposal) {
   const targetPath = join(FACTS_DIR, proposal.file);
+
+  // `create` and `replace` carry a complete file (migration, restructure, new
+  // ledger): write it verbatim. Only `append` synthesises an entry — wrapping a
+  // whole file in one generated H2 is how a migration becomes a mess.
+  if (proposal.action === "create" || proposal.action === "replace") {
+    const verbatim = String(proposal.content || "").trimEnd() + "\n";
+
+    if (proposal.action === "replace") {
+      if (!existsSync(targetPath)) {
+        log.fail(`Target file not found: ${targetPath}`);
+        process.exit(1);
+      }
+      writeFileSync(targetPath, verbatim, "utf-8");
+      log.ok(`Replaced ${proposal.file}`);
+    } else if (existsSync(targetPath)) {
+      log.warn(`File already exists: ${targetPath} — overwriting with the proposal`);
+      writeFileSync(targetPath, verbatim, "utf-8");
+      log.ok(`Replaced ${proposal.file}`);
+    } else {
+      const dir = join(FACTS_DIR);
+      if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
+      writeFileSync(targetPath, verbatim, "utf-8");
+      log.ok(`Created ${proposal.file}`);
+    }
+
+    proposal.status = "approved";
+    proposal.reviewed = new Date().toISOString();
+    saveProposal(proposal);
+    log.ok(`Proposal ${color.bold(proposal.id)} approved`);
+    return;
+  }
+
   const structured = Boolean(
     proposal.factId || proposal.rationale || (proposal.rejected || []).length,
   );

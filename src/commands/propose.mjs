@@ -15,7 +15,7 @@
  *   --action    append (default) | create
  */
 
-import { existsSync, mkdirSync, writeFileSync, readdirSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
 import { makeFactId } from "../ledger.mjs";
@@ -93,7 +93,8 @@ Options:
   --rationale   The technical justification (what --why will answer later)
   --rejected    Alternative ruled out: "Option — why it fails" (repeatable)
   --supersedes  Fact id this proposal replaces (optional)
-  --action      append (default) | create
+  --from        Read content from a file instead of --content (long text)
+  --action      append (default) | create | replace
 
 Example:
   mneme propose --file=architecture \\
@@ -106,19 +107,37 @@ Example:
     process.exit(1);
   }
 
-  if (!opts.content) {
-    log.fail('--content is required. What fact do you want to propose?');
-    process.exit(1);
-  }
-
   if (!opts.reason) {
     log.fail('--reason is required. Why is this a long-term fact?');
     process.exit(1);
   }
 
   const action = opts.action || "append";
-  if (action !== "append" && action !== "create") {
-    log.fail(`Invalid action: ${action}. Use "append" or "create".`);
+  if (!["append", "create", "replace"].includes(action)) {
+    log.fail(`Invalid action: ${action}. Use "append", "create" or "replace".`);
+    process.exit(1);
+  }
+
+  // Long content (or a whole-file rewrite) comes from a file: shell command
+  // lines are capped at ~8K on Windows and ~2MB elsewhere, and quoting a facts
+  // file through --content is how encoding damage happens.
+  let content = opts.content;
+  if (opts.from) {
+    const fromPath = String(opts.from);
+    if (!existsSync(fromPath)) {
+      log.fail(`--from file not found: ${fromPath}`);
+      process.exit(1);
+    }
+    content = readFileSync(fromPath, "utf-8");
+  }
+
+  if (!content) {
+    log.fail("--content is required. What fact do you want to propose?");
+    process.exit(1);
+  }
+
+  if (!opts.reason) {
+    log.fail("--reason is required. Why is this a long-term fact?");
     process.exit(1);
   }
 
@@ -140,19 +159,24 @@ Example:
     process.exit(1);
   }
 
+  if (action === "replace" && !existsSync(targetPath)) {
+    log.fail(`Cannot replace a missing facts file: ${targetPath}`);
+    process.exit(1);
+  }
+
   // Create proposals directory
   if (!existsSync(PROPOSALS_DIR)) {
     mkdirSync(PROPOSALS_DIR, { recursive: true });
   }
 
   // Build proposal
-  const id = generateId(opts.content);
+  const id = generateId(content);
   const proposal = {
     id,
     factId: makeFactId(),
     file: targetFile,
     action,
-    content: opts.content,
+    content,
     reason: opts.reason,
     rationale: opts.rationale || null,
     rejected: asArray(opts.rejected),
@@ -175,7 +199,7 @@ Example:
   log.ok(`Proposal created: ${color.bold(id)}`);
   console.log(`  File:    ${targetFile}`);
   console.log(`  Action:  ${action}`);
-  console.log(`  Content: ${opts.content.slice(0, 80)}${opts.content.length > 80 ? "..." : ""}`);
+  console.log(`  Content: ${String(content).slice(0, 80).replace(/\n/g, " ")}${String(content).length > 80 ? "..." : ""}`);
   console.log(`  Reason:  ${opts.reason}`);
   if (proposal.rationale) console.log(`  Why:     ${proposal.rationale}`);
   for (const rejected of proposal.rejected) console.log(`  Rejected: ${rejected}`);

@@ -249,6 +249,14 @@ mneme propose --file=architecture \
 The `--rejected` lines are what `mneme check` matches against in future
 sessions. Without them the fact is a claim; with them it is a decision.
 
+Phrase each rejected alternative the way someone would propose it, not the way
+you would explain it afterwards:
+
+- Good: `npm runtime dependencies (js-yaml, zod) — inverts the install guarantee`
+- Bad: `adding a dependency — would invert the install guarantee`
+
+`mneme check` matches the part before the dash, against what the next agent types.
+
 ## Task management reference
 
 ### Issue types

@@ -1,5 +1,34 @@
 # Changelog
 
+## v0.3.1 — Migrating a ledger that predates decisions
+
+The v0.3.0 schema only helps facts written after v0.3.0. Real ledgers are full of
+numbered lists from before it, with no ids and no rejected alternatives — which
+makes `mneme check` inert exactly where it matters most: on the project's own facts.
+
+- **`mneme propose --from <file>`** — read the proposal content from a file instead
+  of `--content`. Command lines are capped at ~8K on Windows, and quoting a whole
+  facts file through a shell argument is how encoding damage happens.
+- **`--action=replace`** — rewrite a facts file wholesale (migration, restructure,
+  repairing a bad merge), still through `propose` + human `review --approve`.
+  `--action=create` now writes the file verbatim too, instead of wrapping it in a
+  generated heading.
+- **Scoring handles long options and technology names** — a proposal now also scores
+  by how much of *it* is about the rejected option, so a list-shaped option no
+  longer dilutes the match. Naming a technology that appears in a rejected option
+  (`YAML`, `SQLite`) is decisive on its own.
+- **`mneme doctor` stops requiring a shared Dolt server** — bd 1.x owns its Dolt
+  instance, so health means "bd can read its database", not "port 3307 is open".
+  `doctor` was reporting the task layer broken while `bd` worked fine.
+- **The repo's own ledger is migrated** — `.ledger/facts/decisions.md` records the
+  seven decisions mneme has actually made (zero dependencies, approval-gated facts,
+  the platform layer, bd-owned Dolt, Markdown metadata, exit-code enforcement,
+  coverage scoring) with their rejected alternatives, and `architecture.md` entries
+  carry stable ids.
+- **Guidance on phrasing rejections** — the `--rejected` option must be written the
+  way the next agent would *propose* it, not the way you explain it afterwards.
+  `check` matches the text before the dash against real proposals.
+
 ## v0.3.0 — Decisions, not just facts
 
 mneme's Ledger stored conclusions. A conclusion cannot stop anyone from deciding the

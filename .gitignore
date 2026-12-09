@@ -28,3 +28,10 @@ Thumbs.db
 .beads-credential-key
 .beads/proxieddb/
 *.gate.lock*
+
+# Beads runtime server state (bd 1.x starts its own Dolt)
+.beads/dolt-server*
+.beads/dolt.gate.lock
+
+# Local review queue (the ledger records the outcome; proposals are transient)
+.ledger/proposals/

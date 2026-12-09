@@ -6,12 +6,10 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import {
   execTool,
   hasCommand,
-  isPortOpen,
   log,
   color,
   platformLabel,
 } from "../utils.mjs";
-import { DOLT_PORT } from "../dolt.mjs";
 
 /**
  * Check a single dependency. Returns true if OK.
@@ -29,20 +27,30 @@ function checkCmd(name, args, { hint } = {}) {
 }
 
 /**
- * Check if the dolt server is reachable and show which database is in use.
+ * Check that the task layer is readable.
+ *
+ * bd 1.x owns its own Dolt instance (embedded by default, or a server it
+ * starts itself), so probing a fixed port that mneme happens to use would
+ * report a false failure. Ask bd instead — it knows where its database is.
  */
 async function checkDoltServer() {
   if (!hasCommand("bd")) return false;
 
-  if (!(await isPortOpen(DOLT_PORT))) {
-    log.warn("dolt server not running — start it with `mneme up dolt`");
-    return false;
-  }
+  const res = execTool("bd", ["list"], { timeout: 30_000 });
+  if (!res.ok) {
+    const lines = `${res.stderr || ""}\n${res.stdout || ""}`
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean);
+    const detail = lines.find((l) => /error|not found|unreachable|failed/i.test(l)) || lines[0] || "";
 
-  const res = execTool("bd", ["list", "--status=open"], { timeout: 20_000 });
-  const combined = `${res.stdout}\n${res.stderr}`;
-  if (!res.ok || combined.includes("unreachable")) {
-    log.warn("dolt server port is open but bd cannot reach it");
+    if (/not found|unreachable|failed to open database/i.test(detail)) {
+      log.warn("beads database not initialized here");
+      log.info(`  ${color.dim(detail)}`);
+      log.info(`  ${color.dim("fix: bd init --non-interactive")}`);
+    } else {
+      log.warn(`bd cannot read the task database${detail ? `: ${detail}` : ""}`);
+    }
     return false;
   }
 
@@ -57,7 +65,7 @@ async function checkDoltServer() {
       /* ignore malformed metadata */
     }
   }
-  log.ok(`dolt server reachable${dbInfo}`);
+  log.ok(`beads database reachable${dbInfo}`);
   return true;
 }
 

@@ -35,7 +35,7 @@ async function showDoltStatus() {
     return false;
   }
 
-  const open = await isPortOpen();
+  const open = await isPortOpen(DOLT_PORT);
   if (!open) {
     console.log(
       `  ${color.bold("dolt")}      ${color.red("stopped")} ${color.dim(`(port ${DOLT_PORT})`)}`,
@@ -72,7 +72,7 @@ async function doltStart() {
     return false;
   }
 
-  if (await isPortOpen()) {
+  if (await isPortOpen(DOLT_PORT)) {
     const info = findDoltProcess();
     if (info && info.dataDir === DOLT_DATA_DIR) {
       log.ok(
@@ -106,7 +106,7 @@ async function doltStart() {
 }
 
 async function doltStop() {
-  if (!(await isPortOpen())) {
+  if (!(await isPortOpen(DOLT_PORT))) {
     log.info("dolt is not running.");
     return true;
   }
