@@ -43,6 +43,8 @@ CONFLICT 1.00  F-pg001  Task claiming uses PostgreSQL advisory locks
 
 Exit code `2`. The fact wins. If the agent believes the fact is outdated, it must say so to a human — it cannot quietly override it. This is the difference between a memory that is merely *available* and a decision that is *enforced*.
 
+Only the `rejected` lines can produce a conflict. A match against a fact's rationale or body is reported as `related`, because agreeing with a decision is not re-litigating it — "read the facts at session start" must never be blocked by a fact that says to read them.
+
 ### How well the guardrail works
 
 The repo ships a probe corpus: 30 sentences an agent might emit in a fresh session, run against two fixture ledgers (an English payments service, a Chinese frontend). Each probe states what the ledger *should* say. Probes were written before the run and are not edited to improve the score:

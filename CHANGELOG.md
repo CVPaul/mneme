@@ -30,6 +30,17 @@ makes `mneme check` inert exactly where it matters most: on the project's own fa
   none, so migrating a legacy ledger is a list rather than an archaeology project.
 - **`kind: note`** — entries that describe the system instead of forbidding
   something are tagged, and excluded from `check` and from the audit count.
+- **Only a rejected alternative can produce a conflict** — a match against a
+  fact's rationale or body is now a hint. Agreeing with a decision was being
+  reported as re-litigating it: "read the facts at session start" conflicted with
+  the fact that says to read them. Tiers are capped below the conflict threshold.
+- **The whole ledger is migrated** — `invariants`, `performance_rules` and
+  `pitfalls` were numbered lists that forbade things and never recorded what was
+  ruled out. All 11 sections are now decision entries with ids, rationale and
+  rejected alternatives; `mneme audit` reports 18/18 enforceable on this repo.
+- **`stem()` handles trailing `e`** — `coding` and `code` landed on different
+  tokens, so a rejection written as `code-first workflow` could not match the
+  proposal that re-proposed it.
 - **Guidance on phrasing rejections** — the `--rejected` option must be written the
   way the next agent would *propose* it, not the way you explain it afterwards.
   `check` matches the text before the dash against real proposals.

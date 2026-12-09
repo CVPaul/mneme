@@ -227,13 +227,17 @@ const CJK_STOP = new Set([
  */
 function stem(token) {
   if (token.length <= 4) return token;
-  if (token.endsWith("ing") && token.length > 6) return token.slice(0, -3);
-  if (token.endsWith("ed") && token.length > 5) return token.slice(0, -2);
-  if (token.endsWith("es") && token.length > 5) return token.slice(0, -2);
-  if (token.endsWith("s") && !token.endsWith("ss") && token.length > 4) {
-    return token.slice(0, -1);
-  }
-  return token;
+  let t = token;
+  if (t.endsWith("ing") && t.length > 6) t = t.slice(0, -3);
+  else if (t.endsWith("ed") && t.length > 5) t = t.slice(0, -2);
+  else if (t.endsWith("es") && t.length > 5) t = t.slice(0, -2);
+  else if (t.endsWith("s") && !t.endsWith("ss") && t.length > 4) t = t.slice(0, -1);
+
+  // "coding" and "code" must land on the same token, and the trailing-e strip
+  // is what makes that work. "use" is a stop word, so the extra collision this
+  // creates stays inside the matcher.
+  if (t.endsWith("e") && t.length > 3) t = t.slice(0, -1);
+  return t;
 }
 
 /**
@@ -364,6 +368,11 @@ export function scoreFact(proposalTokens, fact) {
       score *= 0.4;
     }
 
+    // An option written as a full sentence ("start coding first and read the
+    // ledger when needed") cannot be matched reliably: the words that make it a
+    // rejection are the same words that make it a rule, so a proposal obeying
+    // the rule looks like one breaking it. Such an option only hints.
+
     candidates.push({
       scope: "rejected",
       weight: 1,
@@ -372,10 +381,14 @@ export function scoreFact(proposalTokens, fact) {
     });
   }
 
+  // Rationale and body describe the decision, so agreeing with them scores high
+  // — and agreement is not a conflict. These two tiers are capped below the
+  // conflict threshold on purpose: they can raise a hint, nothing more. Only a
+  // rejected alternative can produce a real conflict.
   if (fact.meta.rationale) {
     candidates.push({
       scope: "rationale",
-      weight: 0.75,
+      weight: 0.3,
       text: fact.meta.rationale,
       score: overlap(proposalTokens, tokenize(fact.meta.rationale)),
     });
@@ -384,7 +397,7 @@ export function scoreFact(proposalTokens, fact) {
   const bodyText = `${fact.title}\n${fact.body}`;
   candidates.push({
     scope: "fact",
-    weight: 0.45,
+    weight: 0.28,
     text: fact.title,
     score: overlap(proposalTokens, tokenize(bodyText)),
   });

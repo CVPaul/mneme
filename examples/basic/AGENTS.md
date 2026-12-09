@@ -255,7 +255,14 @@ you would explain it afterwards:
 - Good: `npm runtime dependencies (js-yaml, zod) — inverts the install guarantee`
 - Bad: `adding a dependency — would invert the install guarantee`
 
+Name the alternative as a thing, not as a sentence that restates the rule with a
+different adverb. `code-first workflow` matches what a violating agent writes;
+`start coding first and read the ledger when needed` shares every word with the
+rule itself, so obeying the rule would look like breaking it.
+
 `mneme check` matches the part before the dash, against what the next agent types.
+A match against a fact's rationale or body is only a hint: agreeing with a
+decision is not re-litigating it.
 
 Entries that describe the system instead of forbidding something are not
 decisions. Mark them so the guardrail does not pretend to enforce them:
