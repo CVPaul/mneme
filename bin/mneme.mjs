@@ -14,7 +14,8 @@
  *   mneme doctor       Check dependencies and project health
  *   mneme status       Show three-layer memory dashboard
  *   mneme compact      Pre-compaction persistence check
- *   mneme facts        View Ledger facts
+ *   mneme facts        View Ledger facts (--ids, --why <id>)
+ *   mneme check        Detect contradictions with existing decisions
  *   mneme ready        Show ready tasks (bd ready)
  *   mneme list         List tasks (bd list)
  *   mneme create       Create task (bd create)
@@ -55,6 +56,7 @@ const MNEME_COMMANDS = new Set([
   "facts",
   "propose",
   "review",
+  "check",
   "auto",
   "server",
   "up",
@@ -118,6 +120,11 @@ switch (command) {
     await review(args.slice(1));
     break;
   }
+  case "check": {
+    const { check } = await import("../src/commands/check.mjs");
+    await check(args.slice(1));
+    break;
+  }
   case "auto": {
     const { auto } = await import("../src/commands/auto.mjs");
     await auto(args.slice(1));
@@ -164,6 +171,9 @@ Usage:
 
   ${bold("Memory management (Ledger):")}
   mneme facts [name] [--stats]  View facts
+  mneme facts --ids             List fact ids
+  mneme facts --why <id>        Show provenance, rationale, rejected alternatives
+  mneme check "<decision>"      Detect conflicts with existing facts (exit 2 = conflict)
   mneme propose --file=... --content=... --reason=...
                                 Propose a new fact (pending human review)
   mneme review                  List pending proposals

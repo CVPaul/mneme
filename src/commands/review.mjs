@@ -17,6 +17,8 @@ import {
   mkdirSync,
 } from "node:fs";
 import { join } from "node:path";
+import { renderEntry } from "../ledger.mjs";
+import { execTool } from "../platform.mjs";
 import { log, color } from "../utils.mjs";
 
 const PROPOSALS_DIR = ".ledger/proposals";
@@ -115,7 +117,60 @@ ${proposal.content}
 
 ${color.bold("Reason:")}
   ${proposal.reason}
-`);
+${
+  proposal.rationale
+    ? `
+${color.bold("Rationale:")}
+  ${proposal.rationale}
+`
+    : ""
+}${
+  proposal.rejected && proposal.rejected.length > 0
+    ? `
+${color.bold("Rejected:")}
+${proposal.rejected.map((r) => `  - ${r}`).join("\n")}
+`
+    : ""
+}`);
+}
+
+/**
+ * Best-effort current commit for source provenance. Never fails.
+ */
+function currentSource() {
+  const git = execTool("git", ["rev-parse", "--short", "HEAD"]);
+  if (!git.ok) return null;
+  const sha = git.stdout.trim().split("\n")[0];
+  return sha ? `commit/${sha}` : null;
+}
+
+/**
+ * Shape the proposal into Ledger entry Markdown.
+ */
+function buildEntry(proposal, source) {
+  let body = String(proposal.content || "").trim();
+  let title = null;
+
+  const heading = body.match(/^##\s+(.+)$/m);
+  if (body.startsWith("## ") && heading) {
+    title = heading[1].trim();
+    const idx = body.indexOf("\n");
+    body = idx === -1 ? "" : body.slice(idx + 1).trim();
+  }
+
+  if (!title) title = body.split("\n")[0].trim().replace(/^[*#>\-]+\s*/, "") || "Fact";
+  if (body.trim() === title.trim()) body = "";
+
+  const meta = {};
+  if (proposal.factId) meta.id = proposal.factId;
+  meta.status = "active";
+  meta.created = proposal.created ? proposal.created.split("T")[0] : new Date().toISOString().split("T")[0];
+  if (proposal.rationale) meta.rationale = proposal.rationale;
+  if (proposal.rejected && proposal.rejected.length > 0) meta.rejected = proposal.rejected;
+  if (source) meta.source = source;
+  if (proposal.supersedes && proposal.supersedes.length > 0) meta.supersedes = proposal.supersedes;
+
+  return renderEntry({ title, meta, body });
 }
 
 /**
@@ -123,6 +178,12 @@ ${color.bold("Reason:")}
  */
 function approveProposal(proposal) {
   const targetPath = join(FACTS_DIR, proposal.file);
+  const structured = Boolean(
+    proposal.factId || proposal.rationale || (proposal.rejected || []).length,
+  );
+  const content = structured
+    ? buildEntry(proposal, currentSource())
+    : String(proposal.content || "").trim();
 
   if (proposal.action === "append") {
     if (!existsSync(targetPath)) {
@@ -130,18 +191,22 @@ function approveProposal(proposal) {
       process.exit(1);
     }
     // Append with a blank line separator
-    appendFileSync(targetPath, `\n${proposal.content}\n`, "utf-8");
+    appendFileSync(targetPath, `\n${content}\n`, "utf-8");
     log.ok(`Appended to ${proposal.file}`);
   } else if (proposal.action === "create") {
     if (existsSync(targetPath)) {
       log.warn(`File already exists: ${targetPath} — appending instead`);
-      appendFileSync(targetPath, `\n${proposal.content}\n`, "utf-8");
+      appendFileSync(targetPath, `\n${content}\n`, "utf-8");
     } else {
       const dir = join(FACTS_DIR);
       if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
-      writeFileSync(targetPath, proposal.content + "\n", "utf-8");
+      writeFileSync(targetPath, content + "\n", "utf-8");
       log.ok(`Created ${proposal.file}`);
     }
+  }
+
+  if (structured && proposal.factId) {
+    console.log(color.dim(`Fact id: ${proposal.factId} — inspect with mneme facts --why ${proposal.factId}`));
   }
 
   // Update proposal status

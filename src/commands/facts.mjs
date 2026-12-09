@@ -10,6 +10,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { log, color } from "../utils.mjs";
+import { findFact, listFacts as loadFacts } from "../ledger.mjs";
 
 const FACTS_DIR = ".ledger/facts";
 const PROPOSALS_DIR = ".ledger/proposals";
@@ -134,12 +135,102 @@ function showFact(name) {
   console.log(content);
 }
 
+/**
+ * Show the provenance of a single fact.
+ */
+function showWhy(id) {
+  const fact = findFact(id);
+  if (!fact) {
+    log.fail(`Fact not found: ${id}`);
+    console.log(color.dim("\nList entry ids with: mneme facts --ids"));
+    process.exit(1);
+  }
+
+  const statusColor =
+    fact.status === "active" ? color.green : color.yellow;
+
+  console.log(
+    `\n${color.bold(fact.title)}\n` +
+      `  ${color.bold(fact.id)}  [${statusColor(fact.status.toUpperCase())}]  ${color.dim(fact.path)}`,
+  );
+  if (fact.legacy) {
+    console.log(
+      color.dim("  legacy entry — no provenance metadata; consider migrating with mneme propose"),
+    );
+  }
+  console.log();
+
+  const { meta } = fact;
+  if (meta.rationale) console.log(`${color.bold("Rationale:")}  ${meta.rationale}`);
+  for (const rejected of meta.rejected || []) {
+    const [option, ...rest] = rejected.split(/\s+[—-]\s+/);
+    console.log(`${color.bold("Rejected:")}  ${option.trim()}${rest.length ? ` — ${rest.join(" — ")}` : ""}`);
+  }
+  if (meta.source) console.log(`${color.bold("Source:")}     ${meta.source}`);
+  if (meta.created) console.log(`${color.bold("Created:")}    ${meta.created}`);
+
+  const chain = [];
+  const seen = new Set([fact.id]);
+  let cursor = fact;
+  for (let depth = 0; depth < 10; depth++) {
+    const nextIds = cursor.meta.supersedes
+      ? Array.isArray(cursor.meta.supersedes)
+        ? cursor.meta.supersedes
+        : [cursor.meta.supersedes]
+      : [];
+    if (nextIds.length === 0) break;
+    const next = findFact(nextIds[0]);
+    if (!next || seen.has(next.id)) break;
+    seen.add(next.id);
+    chain.push(next);
+    cursor = next;
+  }
+  if (chain.length > 0) {
+    console.log(`${color.bold("History:")}    ${chain.map((f) => `${f.id} (${f.title})`).join("  ←  ")}`);
+  }
+
+  if (fact.body) {
+    console.log(`\n${color.dim("──────────────────────────────────────────")}\n${fact.body}\n`);
+  }
+  console.log(
+    color.dim(`Contradiction check: mneme check "<proposed change>"`),
+  );
+}
+
+/**
+ * List every entry id with its file and title.
+ */
+function listIds() {
+  for (const fact of loadFacts()) {
+    const marker = fact.legacy ? color.dim("(legacy)") : color.green("●");
+    console.log(`  ${marker} ${color.bold(fact.id)}  ${fact.file}  ${fact.title}`);
+  }
+  console.log();
+}
+
 // ── Main ────────────────────────────────────────────────────────────────────
 
 export async function facts(args) {
   const showStats = args.includes("--stats") || args.includes("-s");
-  const filtered = args.filter((a) => !a.startsWith("-") && a !== "facts");
+  const idsMode = args.includes("--ids");
+  const whyIdx = args.findIndex((a) => a === "--why");
 
+  if (whyIdx !== -1) {
+    const id = args[whyIdx + 1];
+    if (!id || id.startsWith("--")) {
+      log.fail("--why requires a fact id (see `mneme facts --ids`)");
+      process.exit(1);
+    }
+    showWhy(id);
+    return;
+  }
+
+  if (idsMode) {
+    listIds();
+    return;
+  }
+
+  const filtered = args.filter((a) => !a.startsWith("-") && a !== "facts");
   if (filtered.length > 0) {
     showFact(filtered[0]);
   } else {

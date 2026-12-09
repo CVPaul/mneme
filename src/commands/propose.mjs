@@ -18,6 +18,7 @@
 import { existsSync, mkdirSync, writeFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
+import { makeFactId } from "../ledger.mjs";
 import { log, color } from "../utils.mjs";
 
 const PROPOSALS_DIR = ".ledger/proposals";
@@ -25,6 +26,7 @@ const FACTS_DIR = ".ledger/facts";
 
 /**
  * Parse --key=value and --key "value" style args.
+ * Repeated keys accumulate into arrays.
  */
 function parseArgs(args) {
   const result = {};
@@ -32,24 +34,36 @@ function parseArgs(args) {
     const arg = args[i];
     if (!arg.startsWith("--")) continue;
 
+    let key;
+    let value;
     const eqIdx = arg.indexOf("=");
     if (eqIdx !== -1) {
-      // --key=value
-      const key = arg.slice(2, eqIdx);
-      result[key] = arg.slice(eqIdx + 1);
+      key = arg.slice(2, eqIdx);
+      value = arg.slice(eqIdx + 1);
     } else {
-      // --key value
-      const key = arg.slice(2);
+      key = arg.slice(2);
       const next = args[i + 1];
       if (next && !next.startsWith("--")) {
-        result[key] = next;
+        value = next;
         i++;
       } else {
-        result[key] = true;
+        value = true;
       }
+    }
+
+    if (result[key] !== undefined) {
+      if (!Array.isArray(result[key])) result[key] = [result[key]];
+      result[key].push(value);
+    } else {
+      result[key] = value;
     }
   }
   return result;
+}
+
+function asArray(value) {
+  if (value === undefined || value === null || value === false) return [];
+  return Array.isArray(value) ? value : [value];
 }
 
 /**
@@ -73,13 +87,21 @@ export async function propose(args) {
 Usage: mneme propose --file=<facts-file> --content="<fact>" --reason="<why>"
 
 Options:
-  --file      Target facts file (e.g. architecture, invariants, pitfalls)
-  --content   The fact content to append
-  --reason    Why this qualifies as a long-term fact
-  --action    append (default) | create
+  --file        Target facts file (e.g. architecture, invariants, pitfalls)
+  --content     The fact content to append
+  --reason      Why this qualifies as a long-term fact
+  --rationale   The technical justification (what --why will answer later)
+  --rejected    Alternative ruled out: "Option — why it fails" (repeatable)
+  --supersedes  Fact id this proposal replaces (optional)
+  --action      append (default) | create
 
 Example:
-  mneme propose --file=pitfalls --content="bd export does not exist in v0.56.1" --reason="Verified by testing; agents will hit this repeatedly"
+  mneme propose --file=architecture \\
+    --content="Task scheduler uses PostgreSQL advisory locks for job claiming" \\
+    --reason="Verified under 8 concurrent agents" \\
+    --rationale="Row locks serialize claims without an external queue" \\
+    --rejected "SQLite — single-writer lock; SQLITE_BUSY with concurrent agents" \\
+    --rejected "in-process mutex — does not survive multiple processes"
 `);
     process.exit(1);
   }
@@ -127,13 +149,24 @@ Example:
   const id = generateId(opts.content);
   const proposal = {
     id,
+    factId: makeFactId(),
     file: targetFile,
     action,
     content: opts.content,
     reason: opts.reason,
+    rationale: opts.rationale || null,
+    rejected: asArray(opts.rejected),
+    supersedes: asArray(opts.supersedes),
     status: "pending",
     created: new Date().toISOString(),
   };
+
+  if (!opts.rationale) {
+    log.warn(
+      "no --rationale given: a fact without justification cannot stop\n" +
+        "future decisions from being re-litigated. See mneme facts --why <id>.",
+    );
+  }
 
   // Write proposal file
   const proposalPath = join(PROPOSALS_DIR, `${id}.json`);
@@ -144,7 +177,10 @@ Example:
   console.log(`  Action:  ${action}`);
   console.log(`  Content: ${opts.content.slice(0, 80)}${opts.content.length > 80 ? "..." : ""}`);
   console.log(`  Reason:  ${opts.reason}`);
+  if (proposal.rationale) console.log(`  Why:     ${proposal.rationale}`);
+  for (const rejected of proposal.rejected) console.log(`  Rejected: ${rejected}`);
   console.log();
+  console.log(color.dim(`Fact id:   ${proposal.factId}  (visible after approval via mneme facts --why)`));
   console.log(color.dim(`Review with: mneme review`));
   console.log(color.dim(`Approve:     mneme review ${id} --approve`));
 }

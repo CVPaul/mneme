@@ -1,14 +1,14 @@
 # mneme
 
-**Persistent, three-layer memory for AI coding agents.**
+**The decision ledger for AI coding agents.**
 
-AI coding agents forget. Every session starts by re-deriving architecture decisions, re-reading what it already concluded, and re-discovering the same pitfalls. Compaction makes it worse: the moment the context window fills up, in-flight task state disappears.
+AI coding agents don't only forget — they re-litigate. A new session re-derives decisions that were settled months ago, re-proposes approaches the team already ruled out, and argues for them with the same confidence as the first time. A bigger context window does not fix this: the reason you rejected SQLite in March is not in the repository, not in git history, and not in the window. It was never written down anywhere an agent would read.
 
-mneme fixes this structurally instead of with more prompt engineering. It separates the three kinds of information an agent deals with — facts that must never change silently, task state that must survive across sessions, and execution context that is meant to be thrown away — and gives each one its own layer, its own storage, and its own rules.
+mneme fixes that. It gives an agent — or a group of agents working on the same repo — one durable, human-approved record of **what was decided, why, and what was rejected**, and checks new proposals against it before they turn into wasted work.
 
 ```
 ┌──────────────────────────────────────────────┐
-│  Ledger    facts      (project lifetime)     │  survives forever
+│  Ledger    decisions  (project lifetime)     │  survives forever
 ├──────────────────────────────────────────────┤
 │  Beads     tasks      (cross-session)        │  survives compaction
 ├──────────────────────────────────────────────┤
@@ -18,14 +18,30 @@ mneme fixes this structurally instead of with more prompt engineering. It separa
 
 | Layer | Stores | Lifetime | Example |
 |---|---|---|---|
-| **Ledger** | Verified engineering facts: architecture decisions, invariants, performance rules, pitfalls | Project lifetime | "The payments API requires idempotency keys" |
+| **Ledger** | Decisions and constraints: what we chose, why, and what we ruled out | Project lifetime | "Task claiming uses PostgreSQL advisory locks — SQLite rejected: single-writer lock" |
 | **Beads** | Task state: what is done, blocked, next; dependency graph; notes | Across sessions | "Auth: JWT signing done, verification pending" |
 | **OpenCode** | Working context: code analysis, edits, command output | One session | "This function's third argument is a timeout" |
 
-Two rules keep the layers honest:
+Three rules keep the layers honest:
 
 1. **Agents cannot write facts directly.** They propose; a human approves with `mneme review`. Everything in `.ledger/facts/` has passed through a person.
-2. **Task state never lives in the conversation.** It lives in Beads, so compaction cannot destroy it.
+2. **Every decision records its rejected alternatives.** A fact that only states a conclusion cannot stop anyone from re-deciding — the `--rejected` lines are the part that does the work.
+3. **Task state never lives in the conversation.** It lives in Beads, so compaction cannot destroy it.
+
+### The guardrail
+
+Before acting, an agent runs:
+
+```bash
+mneme check "use SQLite for the task queue"
+```
+
+```
+CONFLICT 1.00  F-pg001  Task claiming uses PostgreSQL advisory locks
+  rejected alternative → SQLite — single-writer lock; SQLITE_BUSY under concurrent agents
+```
+
+Exit code `2`. The fact wins. If the agent believes the fact is outdated, it must say so to a human — it cannot quietly override it. This is the difference between a memory that is merely *available* and a decision that is *enforced*.
 
 ## Install
 
@@ -65,17 +81,21 @@ mneme init cn --yes
 
 ## How it works day to day
 
-The agent gets 12 tools through the OpenCode plugin, so it never has to shell out:
+The agent gets 13 tools through the OpenCode plugin, so it never has to shell out:
 
 | Tool | Purpose |
 |---|---|
-| `mneme_facts` | Read the Ledger at session start |
+| `mneme_facts`, `mneme_check` | Read the Ledger; test a proposal against it before acting |
 | `mneme_ready`, `mneme_list` | See available / active work |
 | `mneme_update` | Claim a task, record progress notes |
 | `mneme_create`, `mneme_dep` | Break work down, link dependencies |
 | `mneme_close` | Finish a task with a summary |
-| `mneme_propose_fact` | Propose a fact (queued for human review) |
+| `mneme_propose_fact` | Propose a fact with rationale and rejected alternatives (refused on conflict) |
 | `mneme_status`, `mneme_doctor` | Inspect state and health |
+
+`mneme_propose_fact` runs the conflict check itself: if the new fact contradicts an
+existing decision, the proposal is refused with the matching fact id. The agent has to
+report the contradiction rather than write over it.
 
 A compaction hook injects the current task state and a facts overview into the compaction context, so the agent re-enters the session oriented rather than blind.
 
@@ -97,6 +117,9 @@ mneme auto --headless "..."  # non-interactive run
 | `mneme status` | Three-layer dashboard |
 | `mneme compact` | Pre-compaction persistence check |
 | `mneme facts [name] [--stats]` | Read Ledger facts |
+| `mneme facts --ids` | List entries with their ids |
+| `mneme facts --why <id>` | Provenance: rationale, rejected alternatives, source, supersede chain |
+| `mneme check "<decision>"` | Conflict check against the ledger (exit 2 = contradiction) |
 | `mneme propose` / `mneme review` | Fact proposal and human approval |
 | `mneme ready` / `list` / `show` | Task queries |
 | `mneme create` / `update` / `close` / `dep` | Task mutations |
@@ -145,6 +168,8 @@ Check that `.opencode/plugins/mneme.ts` and `opencode.json` were scaffolded, and
 ## Design principles
 
 - **No RAG.** Facts are curated and human-approved, not retrieved by embedding similarity. A wrong fact stays wrong until someone fixes it, and that is the point.
+- **Decisions carry their counter-arguments.** A fact stores what was rejected and why, so the next agent inherits the reasoning, not just the verdict.
+- **Enforced, not merely available.** `mneme check` returns a non-zero exit code. Guardrails that depend on the agent remembering to look things up are not guardrails.
 - **No daemon, no database you have to run yourself.** The only stateful piece is Dolt, and mneme manages it.
 - **No dependencies.** One CLI, Node built-ins only, so it works in locked-down environments.
 - **Your repository stays yours.** Facts and tasks are plain files and a git-backed DB; you can diff, review and revert them.
@@ -152,6 +177,7 @@ Check that `.opencode/plugins/mneme.ts` and `opencode.json` were scaffolded, and
 ## What mneme is not
 
 - Not a model or an agent — it wraps [OpenCode](https://opencode.ai) + [oh-my-opencode](https://github.com/nickarora/oh-my-opencode)
+- Not a context compressor — mneme never touches your conversation stream; it keeps decisions outside it
 - Not a vector store or a RAG pipeline
 - Not a framework — there is no SDK to adopt, only a CLI and a directory layout
 

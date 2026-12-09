@@ -1,5 +1,40 @@
 # Changelog
 
+## v0.3.0 — Decisions, not just facts
+
+mneme's Ledger stored conclusions. A conclusion cannot stop anyone from deciding the
+same thing again, so agents kept re-proposing approaches the team had already ruled
+out. This release makes the Ledger a decision record and enforces it.
+
+- **Facts carry provenance and counter-arguments** — each entry may now hold
+  `id`, `status`, `rationale`, `rejected[]`, `source`, `supersedes`. Still plain
+  Markdown, still diffable, no YAML parser and no new dependency:
+  ```markdown
+  ## Task claiming uses PostgreSQL advisory locks
+  - id: F-7f2c21
+  - rationale: Row locks serialize claims without an external queue
+  - rejected: SQLite — single-writer lock; SQLITE_BUSY under concurrent agents
+  - source: commit/da2ec3c
+  ```
+- **`mneme check "<decision>"`** — compares a proposed decision against every active
+  fact and reports contradictions. Exit code `2` on conflict, so it works in scripts
+  and in the agent loop. Matching is asymmetric on purpose: it asks how much of a
+  *rejected alternative* the proposal mentions, rather than how similar two blobs of
+  text are. Handles CJK by bigram, and light English stemming (`claim`/`claiming`).
+- **`mneme facts --ids` / `mneme facts --why <id>`** — list entries with ids, and show
+  why a fact exists: rationale, rejected alternatives, source, supersede chain.
+- **`mneme propose` accepts `--rationale`, `--rejected` (repeatable), `--supersedes`**,
+  and generates the fact id up front. `mneme review --approve` writes the structured
+  entry and records the commit hash as source.
+- **The agent plugin grew to 13 tools** — new `mneme_check`, and `mneme_propose_fact`
+  now runs the conflict check itself: a proposal that contradicts an existing fact is
+  refused with the matching fact id instead of being queued.
+- **AGENTS.md templates (en + cn)** — startup sequence gains a `mneme check` step,
+  a new "never re-litigate a decided question" rule, and a section on recording
+  decisions with the alternatives that were ruled out.
+- Legacy facts without metadata keep working: they are parsed as file-level entries
+  and can be migrated one at a time.
+
 ## v0.2.0 — Windows support
 
 The Unix assumptions that made mneme unusable on Windows are gone. Everything

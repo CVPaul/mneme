@@ -21,6 +21,29 @@ function mneme(
   }
 }
 
+// Helper: run mneme CLI, keeping the exit code (needed for `check`).
+function mnemeRaw(
+  args: string[],
+  cwd: string,
+  timeoutMs = 30_000,
+): { code: number; out: string } {
+  try {
+    const out = execFileSync("mneme", args, {
+      encoding: "utf-8",
+      cwd,
+      env: { ...process.env, FORCE_COLOR: "0" },
+      timeout: timeoutMs,
+    });
+    return { code: 0, out: out.trim() };
+  } catch (err: any) {
+    const out = ((err.stdout || "") + (err.stderr || "")).trim();
+    return {
+      code: typeof err.status === "number" ? err.status : 1,
+      out: out || err.message,
+    };
+  }
+}
+
 const z = tool.schema;
 
 export const MnemePlugin: Plugin = async (ctx) => {
@@ -211,6 +234,45 @@ export const MnemePlugin: Plugin = async (ctx) => {
         },
       }),
 
+      mneme_check: tool({
+        description:
+          "Check a proposed decision against the ledger BEFORE acting on it. " +
+          "Returns any fact whose rejected alternatives or rationale this proposal " +
+          "contradicts. A conflict means the team already ruled this out — do not " +
+          "proceed; raise the contradiction to the user instead.",
+        args: {
+          proposal: z
+            .string()
+            .describe(
+              "The decision or approach you are about to take, in one or two sentences",
+            ),
+        },
+        async execute(args, _context) {
+          const res = mnemeRaw(["check", "--json", args.proposal], cwd);
+          if (res.code === 0) return `No contradiction found.\n${res.out}`;
+          if (res.code === 2) {
+            let pretty = res.out;
+            try {
+              const parsed = JSON.parse(res.out);
+              pretty = parsed.conflicts
+                .map(
+                  (c: any) =>
+                    `CONFLICT [${c.id}] ${c.title}\n  rejected: ${c.matched}`,
+                )
+                .join("\n\n");
+            } catch {
+              // fall back to raw output
+            }
+            return (
+              `CONTRADICTION — this was already decided against:\n\n${pretty}\n\n` +
+              `The ledger fact wins. Either pick a different approach, or tell the ` +
+              `user the fact looks outdated and let them decide.`
+            );
+          }
+          return res.out;
+        },
+      }),
+
       mneme_propose_fact: tool({
         description:
           "Propose a new fact to the ledger. The proposal requires human approval " +
@@ -218,7 +280,11 @@ export const MnemePlugin: Plugin = async (ctx) => {
           "(1) information is verified, not a hypothesis; " +
           "(2) future sessions will repeatedly need it; " +
           "(3) it won't become stale quickly; " +
-          "(4) no equivalent fact already exists.",
+          "(4) no equivalent fact already exists. " +
+          "Always supply why_rejected choices from the alternatives you ruled out — " +
+          "that is what stops the decision from being re-litigated later. " +
+          "If the proposal contradicts an existing fact, it is refused; report the " +
+          "contradiction to the user instead of forcing it.",
         args: {
           file: z
             .string()
@@ -229,6 +295,23 @@ export const MnemePlugin: Plugin = async (ctx) => {
           reason: z
             .string()
             .describe("Why this qualifies as a long-term fact"),
+          rationale: z
+            .string()
+            .optional()
+            .describe(
+              "The technical justification — what a future agent will read when asking 'why'",
+            ),
+          why_rejected: z
+            .array(z.string())
+            .optional()
+            .describe(
+              "Alternatives ruled out, each formatted 'Option — why it failed'. " +
+                "These are what `mneme check` matches against later.",
+            ),
+          supersedes: z
+            .string()
+            .optional()
+            .describe("Fact id this supersedes, if it changes an existing decision"),
           action: z
             .enum(["append", "create"])
             .optional()
@@ -237,12 +320,42 @@ export const MnemePlugin: Plugin = async (ctx) => {
             ),
         },
         async execute(args, _context) {
+          const probe = [args.content, args.reason, args.rationale]
+            .filter(Boolean)
+            .join("\n");
+          const verdict = mnemeRaw(["check", "--json", probe], cwd);
+          if (verdict.code === 2) {
+            let pretty = verdict.out;
+            try {
+              const parsed = JSON.parse(verdict.out);
+              pretty = parsed.conflicts
+                .map(
+                  (c: any) =>
+                    `  [${c.id}] ${c.title}\n    rejected: ${c.matched}`,
+                )
+                .join("\n");
+            } catch {
+              // keep raw
+            }
+            return (
+              `REFUSED — this contradicts an existing fact:\n\n${pretty}\n\n` +
+              `Do not create the proposal. Explain the contradiction to the user and ` +
+              `ask whether the old decision still holds. If the user confirms the old ` +
+              `fact is outdated, propose with supersedes set to that fact id.`
+            );
+          }
+
           const cmdArgs = [
             "propose",
             `--file=${args.file}`,
             `--content=${args.content}`,
             `--reason=${args.reason}`,
           ];
+          if (args.rationale) cmdArgs.push(`--rationale=${args.rationale}`);
+          for (const rejected of args.why_rejected || []) {
+            cmdArgs.push(`--rejected=${rejected}`);
+          }
+          if (args.supersedes) cmdArgs.push(`--supersedes=${args.supersedes}`);
           if (args.action) cmdArgs.push(`--action=${args.action}`);
           return mneme(cmdArgs, cwd);
         },

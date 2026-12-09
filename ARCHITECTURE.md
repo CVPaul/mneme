@@ -186,6 +186,67 @@ Session end:
   Agent ──push──→ git (code + facts + task state)
 ```
 
+## Decision records and conflict detection
+
+A fact that states only a conclusion is inert: nothing stops the next agent from
+reaching the opposite conclusion and acting on it. mneme therefore treats each Ledger
+entry as a **decision record**, not a note.
+
+### Entry format
+
+An H2 heading, an optional metadata bullet list, then the body:
+
+```markdown
+## Task claiming uses PostgreSQL advisory locks
+- id: F-7f2c21
+- status: active
+- created: 2026-12-09
+- rationale: Row locks serialize claims without an external queue
+- rejected: SQLite — single-writer lock; SQLITE_BUSY under concurrent agents
+- rejected: in-process mutex — does not survive multiple processes
+- source: commit/da2ec3c
+
+Advisory locks are taken with SELECT ... FOR UPDATE SKIP LOCKED.
+```
+
+The metadata is a plain bullet list rather than YAML because the file has to stay
+readable and editable by hand, and because mneme has no dependencies. Unknown keys stay
+in the body, multiple `rejected`/`supersedes` lines accumulate into arrays, and entries
+without an `id` are treated as legacy facts with their id derived from file + heading.
+
+### Conflict detection
+
+`mneme check "<proposal>"` tokenises the proposal and compares it against every active
+fact, in three tiers:
+
+| Tier | Compared against | Weight | Meaning |
+|---|---|---|---|
+| 1 | each `rejected` alternative | 1.0 | you are re-proposing something already ruled out |
+| 2 | `rationale` | 0.75 | your reasoning overlaps a decision that went the other way |
+| 3 | title + body | 0.45 | you are restating an existing decision |
+
+Tier 1 is scored by **coverage, not similarity**: how much of the rejected *option*
+(from `Option — reason`, the part before the dash) appears in the proposal. Symmetric
+similarity drowns one decisive token (`SQLite`) in a sentence of unrelated words.
+
+Two correctness guards:
+
+- **Proper nouns stand alone** — `SQLite`, `GraphQL` identify the option by themselves.
+- **Common nouns need context** — a rejected "in-process mutex" is only a conflict if
+  the proposal also overlaps the fact's own domain words; otherwise every unrelated
+  mention of a mutex would trigger it.
+
+Scores ≥ 0.34 are contradictions (exit code `2`); 0.20–0.34 are surfaced as related.
+Tokenisation is English words (with light suffix stripping) plus CJK character bigrams,
+so a Chinese proposal matches a Chinese decision without a segmenter.
+
+### Why an exit code
+
+The check has to be usable in three places: a human at a terminal, a shell script, and
+the agent loop. An exit code gives all three the same answer without parsing prose.
+Inside the plugin, `mneme_propose_fact` runs the check *before* writing a proposal and
+refuses on conflict, which turns the ledger from documentation into a guardrail.
+
 ## Platform layer
 
 mneme runs on Windows, macOS and Linux, and every OS-specific concern is isolated in `src/platform.mjs`. Nothing outside that module may assume a POSIX shell.
@@ -246,7 +307,7 @@ AGENTS.md                                Agent behavior rules and routing logic
 .opencode/
   prompt.md                              Session startup instructions for the agent
   plugins/
-    mneme.ts                             mneme plugin (12 tools + compaction hook)
+    mneme.ts                             mneme plugin (13 tools + compaction hook)
   oh-my-opencode.jsonc                   Agent/model routing configuration
   package.json                           Plugin dependencies (@opencode-ai/plugin, oh-my-opencode)
   node_modules/                          Installed plugins (gitignored)

@@ -1,7 +1,7 @@
 {
   "name": "@xqli02/mneme",
-  "version": "0.2.0",
-  "description": "Three-layer memory architecture for AI coding agents (Ledger + Beads + OpenCode)",
+  "version": "0.3.0",
+  "description": "The decision ledger for AI coding agents (Ledger + Beads + OpenCode)",
   "type": "module",
   "bin": {
     "mneme": "bin/mneme.mjs"

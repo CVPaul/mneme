@@ -36,9 +36,19 @@ If an agent's reasoning contradicts an Ledger fact, the fact wins. If the agent 
 
 ### Propose facts (with human approval)
 
-- Propose new long-term facts: `mneme propose --file=<name> --content="..." --reason="..."`
-- A proposal must specify: which facts file, the exact content, and why it qualifies as a long-term fact
+- Propose new long-term facts: `mneme propose --file=<name> --content="..." --reason="..." --rationale="..." --rejected="Option — why it fails"`
+- A proposal must specify: which facts file, the exact content, why it qualifies as a long-term fact, and **why the obvious alternatives were rejected**
 - The proposal is not written to facts until a human approves it via `mneme review`
+
+### Check before deciding
+
+Before acting on any non-trivial design or technology decision:
+
+```bash
+mneme check "<what you are about to do>"
+```
+
+Exit code `2` means a fact in the ledger already rejected this. The fact wins. If you believe it is outdated, say so to the user — never quietly override it.
 
 ### Execute code operations
 
@@ -74,12 +84,20 @@ Before ending a session:
 ### Never skip the startup sequence
 
 Every session must begin with:
-1. Read `.ledger/facts/` (all files)
+1. Read `.ledger/facts/` (all files) — including each fact's `rationale` and `rejected` alternatives
 2. Run `mneme ready` and `mneme list --status=open`
 3. Pick one task as the session focus
-4. Begin work
+4. Run `mneme check` on the approach you intend to take, before writing code
+5. Begin work
 
 Skipping any step is prohibited. Do not start coding before reading facts and tasks.
+
+### Never re-litigate a decided question
+
+- Every fact records the alternatives that were ruled out, with reasons
+- Do not propose, implement, or argue for one of those alternatives as if it were new
+- If new evidence genuinely invalidates the old decision, raise it explicitly to the user, then propose a replacement with `--supersedes=<fact-id>`
+- Silence is not permission: do not "just try it and see" on a decision that was already made
 
 ### Never modify Ledger facts directly
 
@@ -204,14 +222,32 @@ New information
 
 ### Proposing facts: threshold check
 
-Before proposing a fact, verify all four conditions:
+Before proposing a fact, verify all five conditions:
 
 - [ ] The information has been verified (not a hypothesis or guess)
 - [ ] Future sessions will repeatedly need it (not one-time)
 - [ ] It won't become outdated quickly (not a temporary state)
 - [ ] No equivalent fact already exists in `.ledger/facts/`
+- [ ] `mneme check "<the decision>"` returns no conflict (exit 0)
 
-All four must pass. Then propose and wait for human approval.
+All five must pass. Then propose and wait for human approval.
+
+### Recording a decision: what makes it useful later
+
+A fact that only states the conclusion cannot stop anyone from re-deciding.
+Record the reasoning alongside it:
+
+```bash
+mneme propose --file=architecture \
+  --content="Task claiming uses PostgreSQL advisory locks" \
+  --reason="Verified under 8 concurrent agents in staging" \
+  --rationale="Row locks serialize claims without an external queue" \
+  --rejected="SQLite — single-writer lock; SQLITE_BUSY with concurrent agents" \
+  --rejected="in-process mutex — does not survive multiple processes"
+```
+
+The `--rejected` lines are what `mneme check` matches against in future
+sessions. Without them the fact is a claim; with them it is a decision.
 
 ## Task management reference
 

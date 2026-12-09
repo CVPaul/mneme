@@ -1,0 +1,388 @@
+/**
+ * The Ledger fact model.
+ *
+ * Facts live in `.ledger/facts/*.md` and are read by humans as much as by
+ * agents, so the on-disk format stays plain Markdown: an H2 heading followed
+ * by an optional metadata bullet list, then the fact body.
+ *
+ *   ## Database must use PostgreSQL
+ *   - id: F-7f2c21
+ *   - status: active
+ *   - rationale: Row-level locking; concurrent writers are the norm here.
+ *   - rejected: SQLite — single-writer lock; SQLITE_BUSY under concurrent agents
+ *   - source: session/7f2c, commit/da2ec3c
+ *
+ * Entries without metadata are legacy facts: they still work, but they carry
+ * no provenance and cannot participate in conflict detection with reasons.
+ */
+
+import { readFileSync, readdirSync, existsSync } from "node:fs";
+import { join } from "node:path";
+import { createHash } from "node:crypto";
+
+export const FACTS_DIR = ".ledger/facts";
+
+/** Metadata keys we understand. Everything else stays in the body. */
+const META_KEYS = new Set([
+  "id",
+  "status",
+  "rationale",
+  "rejected",
+  "source",
+  "created",
+  "supersedes",
+  "tags",
+]);
+
+/** Keys that may appear more than once and accumulate into arrays. */
+const MULTI_KEYS = new Set(["rejected", "supersedes", "tags"]);
+
+const STATUSES = new Set(["active", "superseded", "deprecated"]);
+
+// ── Parsing ─────────────────────────────────────────────────────────────────
+
+/**
+ * Split a facts file into entries.
+ *
+ * An entry starts at an H2 heading. Files without H2 headings are treated as
+ * a single entry named after the file.
+ *
+ * @returns {Array<{title: string, lines: string[]}>}
+ */
+export function splitEntries(text) {
+  const lines = String(text).replace(/\r\n/g, "\n").split("\n");
+  const entries = [];
+  let current = null;
+
+  for (const line of lines) {
+    if (/^##\s+/.test(line)) {
+      if (current) entries.push(current);
+      current = { title: line.replace(/^##\s+/, "").trim(), lines: [] };
+      continue;
+    }
+    if (!current) {
+      // Preamble before the first H2 (title, intro) — keep it with the entry
+      // only if no H2 shows up at all; otherwise drop it.
+      current = { title: null, lines: [] };
+    }
+    current.lines.push(line);
+  }
+  if (current) entries.push(current);
+
+  // A file title (`# Architecture`) plus intro text before the first H2 is not
+  // a fact of its own once real entries exist.
+  const titled = entries.filter((e) => e.title !== null);
+  if (titled.length > 0) return titled;
+  return entries.slice(0, 1);
+}
+
+/**
+ * Parse the metadata bullet list at the top of an entry.
+ * Returns { meta, body } where body is the remaining Markdown.
+ */
+export function parseEntry(entry) {
+  const meta = {};
+  const bodyLines = [];
+  let inMeta = true;
+
+  for (const line of entry.lines) {
+    if (inMeta) {
+      const m = line.match(/^\s*[-*]\s+([a-zA-Z][\w-]*)\s*:\s*(.*)$/);
+      if (m && META_KEYS.has(m[1])) {
+        const key = m[1];
+        const value = m[2].trim();
+        if (MULTI_KEYS.has(key)) {
+          if (!Array.isArray(meta[key])) meta[key] = [];
+          meta[key].push(value);
+        } else {
+          meta[key] = value;
+        }
+        continue;
+      }
+      // First non-metadata line ends the header block.
+      if (line.trim() !== "" || Object.keys(meta).length > 0) inMeta = false;
+      if (!inMeta && line.trim() === "") continue;
+    }
+    bodyLines.push(line);
+  }
+
+  return { meta, body: bodyLines.join("\n").trim() };
+}
+
+/** Derive a stable id for an entry that has none. */
+export function deriveId(fileName, title) {
+  const hash = createHash("sha1")
+    .update(`${fileName}\u0000${title || ""}`)
+    .digest("hex")
+    .slice(0, 6);
+  return `F-${hash}`;
+}
+
+/** Generate a fresh fact id. */
+export function makeFactId() {
+  const stamp = Date.now().toString(36).slice(-4);
+  const rand = Math.random().toString(36).slice(2, 5);
+  return `F-${stamp}${rand}`;
+}
+
+/**
+ * Read every fact in the project.
+ *
+ * @returns {Array<{id, file, path, title, meta, body, legacy, status}>}
+ */
+export function listFacts(dir = FACTS_DIR) {
+  if (!existsSync(dir)) return [];
+
+  const files = readdirSync(dir)
+    .filter((f) => f.endsWith(".md"))
+    .sort();
+
+  const facts = [];
+  for (const file of files) {
+    const path = join(dir, file);
+    let text;
+    try {
+      text = readFileSync(path, "utf-8");
+    } catch {
+      continue;
+    }
+
+    for (const entry of splitEntries(text)) {
+      const { meta, body } = parseEntry(entry);
+      const title = entry.title || file.replace(/\.md$/, "");
+      const legacy = !meta.id;
+      facts.push({
+        id: meta.id || deriveId(file, title),
+        file,
+        path,
+        title,
+        meta,
+        body,
+        legacy,
+        status: meta.status || (legacy ? "active" : "active"),
+      });
+    }
+  }
+  return facts;
+}
+
+/** Find one fact by id (case-insensitive, with or without the F- prefix). */
+export function findFact(id, dir = FACTS_DIR) {
+  if (!id) return null;
+  const needle = String(id).trim().toLowerCase();
+  const all = listFacts(dir);
+  return (
+    all.find((f) => f.id.toLowerCase() === needle) ||
+    all.find((f) => f.id.toLowerCase() === `f-${needle}`) ||
+    null
+  );
+}
+
+/** Render an entry back to Markdown, metadata first. */
+export function renderEntry({ title, meta = {}, body = "" }) {
+  const out = [`## ${title}`];
+  const order = ["id", "status", "created", "rationale", "rejected", "source", "supersedes", "tags"];
+  for (const key of order) {
+    const value = meta[key];
+    if (!value) continue;
+    if (Array.isArray(value)) {
+      for (const v of value) out.push(`- ${key}: ${v}`);
+    } else {
+      out.push(`- ${key}: ${value}`);
+    }
+  }
+  if (body) {
+    out.push("", body);
+  }
+  return out.join("\n");
+}
+
+/** Normalise a status string, warning on unknown values. */
+export function normaliseStatus(value) {
+  const s = String(value || "active").toLowerCase();
+  return STATUSES.has(s) ? s : "active";
+}
+
+// ── Conflict detection ──────────────────────────────────────────────────────
+
+const LATIN_STOP = new Set([
+  "the", "and", "for", "with", "this", "that", "from", "use", "using", "not",
+  "are", "was", "were", "has", "have", "had", "but", "can", "could", "would",
+  "should", "will", "must", "may", "might", "into", "than", "then", "when",
+  "what", "which", "who", "how", "why", "all", "any", "our", "their", "its",
+]);
+
+// Common CJK bigrams that carry no discriminating power.
+const CJK_STOP = new Set([
+  "我们", "可以", "需要", "使用", "这个", "那个", "如果", "因为", "所以",
+  "已经", "一个", "进行", "通过", "对于", "但是", "而且", "或者", "以及",
+  "的是", "了的", "不是", "没有", "就是", "还是", "这些", "那些",
+]);
+
+/**
+ * Crude suffix stripping. Enough to align claim/claiming, job/jobs,
+ * and lock/locked without pulling in a stemmer dependency.
+ */
+function stem(token) {
+  if (token.length <= 4) return token;
+  if (token.endsWith("ing") && token.length > 6) return token.slice(0, -3);
+  if (token.endsWith("ed") && token.length > 5) return token.slice(0, -2);
+  if (token.endsWith("es") && token.length > 5) return token.slice(0, -2);
+  if (token.endsWith("s") && !token.endsWith("ss") && token.length > 4) {
+    return token.slice(0, -1);
+  }
+  return token;
+}
+
+/**
+ * Tokenise text for fuzzy matching across English and Chinese.
+ *
+ * Latin: words and numbers. CJK: character bigrams — Chinese has no spaces,
+ * and bigrams are the cheapest approximation that still localises meaning.
+ */
+export function tokenize(text) {
+  const tokens = new Set();
+  const lowered = String(text || "").toLowerCase();
+
+  for (const m of lowered.matchAll(/[a-z][a-z0-9_+.#-]{1,}/g)) {
+    if (m[0].length > 1 && !LATIN_STOP.has(m[0])) tokens.add(stem(m[0]));
+  }
+  for (const m of lowered.matchAll(/\d+(?:\.\d+)?/g)) {
+    tokens.add(m[0]);
+  }
+
+  const cjkOnly = lowered.replace(/[^\u4e00-\u9fff]+/g, " ");
+  for (const segment of cjkOnly.split(/\s+/)) {
+    if (segment.length < 2) continue;
+    for (let i = 0; i < segment.length - 1; i++) {
+      const bigram = segment.slice(i, i + 2);
+      if (!CJK_STOP.has(bigram)) tokens.add(bigram);
+    }
+  }
+
+  return tokens;
+}
+
+/** Cosine-style overlap of two token sets, in [0, 1]. */
+export function overlap(a, b) {
+  if (a.size === 0 || b.size === 0) return 0;
+  let shared = 0;
+  for (const token of a) if (b.has(token)) shared++;
+  return shared / Math.sqrt(a.size * b.size);
+}
+
+/**
+ * How much of `subset` is present in `superset`, in [0, 1].
+ *
+ * Asymmetric on purpose: when checking whether a proposal re-litigates a
+ * rejected alternative, what matters is how much of the *option* the proposal
+ * mentions — not how much of the proposal the option explains. Symmetric
+ * similarity drowns a single decisive token (SQLite) in unrelated words.
+ */
+export function coverage(subset, superset) {
+  if (subset.size === 0) return 0;
+  let shared = 0;
+  for (const token of subset) if (superset.has(token)) shared++;
+  return shared / subset.size;
+}
+
+/**
+ * The option part of a rejected entry: everything before the reason dash.
+ * "SQLite — single-writer lock" → "SQLite"
+ */
+export function optionName(text) {
+  const parts = String(text).split(/\s*[—–]\s*|\s+-\s+/);
+  const option = parts[0].trim();
+  return option.length >= 2 ? option : String(text).trim();
+}
+
+/**
+ * Score one fact against a piece of proposed text.
+ *
+ * A rejected alternative is the strongest signal: if the agent re-proposes
+ * something we already ruled out, we want to say so. The fact body matters
+ * less — it only flags "you are restating an existing decision".
+ */
+export function scoreFact(proposalTokens, fact) {
+  const candidates = [];
+  const contextText = `${fact.title}\n${fact.meta.rationale || ""}\n${fact.body}`;
+  const contextTokens = tokenize(contextText);
+  let sharesContext = false;
+  for (const token of proposalTokens) {
+    if (contextTokens.has(token)) {
+      sharesContext = true;
+      break;
+    }
+  }
+
+  for (const rejected of fact.meta.rejected || []) {
+    const option = optionName(rejected);
+    const optionTokens = tokenize(option);
+    let score = coverage(optionTokens, proposalTokens);
+
+    // A proper noun (SQLite, GraphQL) identifies the option on its own.
+    // A common noun ("in-process mutex") needs supporting context, otherwise
+    // every proposal mentioning a mutex would collide with this fact.
+    const properNoun = /[A-Z][a-z]/.test(option) || /\b[A-Z]{2,}\b/.test(option);
+    if (!properNoun && !sharesContext) score *= 0.4;
+
+    candidates.push({
+      scope: "rejected",
+      weight: 1,
+      text: rejected,
+      score,
+    });
+  }
+
+  if (fact.meta.rationale) {
+    candidates.push({
+      scope: "rationale",
+      weight: 0.75,
+      text: fact.meta.rationale,
+      score: overlap(proposalTokens, tokenize(fact.meta.rationale)),
+    });
+  }
+
+  const bodyText = `${fact.title}\n${fact.body}`;
+  candidates.push({
+    scope: "fact",
+    weight: 0.45,
+    text: fact.title,
+    score: overlap(proposalTokens, tokenize(bodyText)),
+  });
+
+  let best = { scope: "none", score: 0, text: "" };
+  for (const c of candidates) {
+    const weighted = c.score * c.weight;
+    if (weighted > best.score) best = { ...c, score: weighted, raw: c.score };
+  }
+  return best;
+}
+
+/**
+ * Find facts that a proposed change would contradict.
+ *
+ * @param {string} text - the proposal (natural language)
+ * @param {Array} facts - result of listFacts()
+ * @param {{threshold?: number, related?: number}} opts
+ */
+export function findConflicts(text, facts, opts = {}) {
+  const threshold = opts.threshold ?? 0.34;
+  const related = opts.related ?? 0.2;
+  const tokens = tokenize(text);
+
+  const scored = [];
+  for (const fact of facts) {
+    if (fact.status !== "active") continue;
+    const best = scoreFact(tokens, fact);
+    if (best.score >= related) {
+      scored.push({ fact, ...best });
+    }
+  }
+
+  scored.sort((a, b) => b.score - a.score);
+  return {
+    conflicts: scored.filter((s) => s.score >= threshold),
+    related: scored.filter((s) => s.score < threshold),
+  };
+}
