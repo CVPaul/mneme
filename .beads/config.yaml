@@ -40,3 +40,6 @@
 # - linear.api-key
 # - github.org
 # - github.repo
+
+sync:
+    remote: "git+https://github.com/CVPaul/mneme.git"

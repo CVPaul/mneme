@@ -1,7 +1,7 @@
 {
   "database": "dolt",
-  "jsonl_export": "issues.jsonl",
   "backend": "dolt",
   "dolt_mode": "server",
-  "dolt_database": "beads_mneme"
+  "dolt_database": "beads_mneme",
+  "project_id": "55202806-42d7-4901-8a80-a2f892f90c88"
 }

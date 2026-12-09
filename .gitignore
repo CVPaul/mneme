@@ -22,3 +22,9 @@ Thumbs.db
 # Environment
 .env
 .env.*
+
+# Beads / Dolt files (added by bd init)
+*.db
+.beads-credential-key
+.beads/proxieddb/
+*.gate.lock*
