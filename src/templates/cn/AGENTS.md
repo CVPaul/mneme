@@ -255,6 +255,18 @@ mneme propose --file=architecture \
 
 `mneme check` 用的是破折号之前那部分，去撞下一个 agent 真正输入的话。
 
+只描述系统、不否决任何方案的条目不是决策。标记出来，别让护栏假装在管它：
+
+```markdown
+## 目录结构
+- id: F-arch05
+- status: active
+- kind: note
+```
+
+用 `mneme audit` 查看哪些决策还不可执行（没有 `rejected`、没有 `rationale`）。
+退出码 `1` 就是待迁移清单。
+
 ## 任务管理参考
 
 ### 问题类型

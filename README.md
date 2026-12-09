@@ -68,6 +68,32 @@ npm run bench -- --verbose   # scores and the matched text
 
 This measures the guardrail, not an agent's inclination to re-litigate. A model that ignores `mneme check` is out of scope for any number here.
 
+### Not every fact is a decision
+
+Some entries describe the system rather than forbid something. Tag them so the guardrail does not pretend to enforce them:
+
+```markdown
+## Directory layout
+- id: F-arch05
+- status: active
+- kind: note
+```
+
+`kind: note` entries are skipped by `check` and excluded from `audit`'s count. Everything else is a decision, and `audit` tells you which ones are unenforceable:
+
+```
+$ mneme audit
+   id          rejected rationale  file                title
+─  F-arch05    -        -          architecture.md     Directory Structure
+●  F-dec01     1        yes        decisions.md        Zero npm dependencies
+○  F-2213af    0        no         invariants.md       Session Behavior Rules
+
+7/18 decisions carry a rejected alternative and can be enforced
+6 reference note(s) marked kind: note — not enforced, not counted
+```
+
+Exit code `1` means some decisions record a conclusion with no alternatives — they will not stop anyone from re-deciding. That is the migration list.
+
 ## Install
 
 Requires **Node.js 18+**. Git is required; [Dolt](https://www.dolthub.com/) and [bd (beads)](https://github.com/steveyegge/beads) are needed for the task layer, and [OpenCode](https://opencode.ai) for the agent layer.
@@ -145,7 +171,9 @@ mneme auto --headless "..."  # non-interactive run
 | `mneme facts --ids` | List entries with their ids |
 | `mneme facts --why <id>` | Provenance: rationale, rejected alternatives, source, supersede chain |
 | `mneme check "<decision>"` | Conflict check against the ledger (exit 2 = contradiction) |
+| `mneme audit` | Which facts can actually stop a re-litigation (exit 1 = some cannot) |
 | `mneme propose` / `mneme review` | Fact proposal and human approval |
+| `mneme propose --from=<file> --action=replace` | Rewrite a facts file through the same gate |
 | `mneme ready` / `list` / `show` | Task queries |
 | `mneme create` / `update` / `close` / `dep` | Task mutations |
 | `mneme up` / `down` / `ps` / `restart [dolt\|opencode\|all]` | Manage background servers |

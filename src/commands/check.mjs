@@ -56,7 +56,9 @@ function renderHuman({ text, facts, conflicts, related }) {
   }
 
   console.log(
-    color.dim(`mneme check — across ${facts.length} fact(s), ${facts.filter((f) => !f.legacy).length} with provenance`),
+    color.dim(
+      `mneme check — across ${facts.length} decision(s), ${facts.filter((f) => !f.legacy).length} with provenance`,
+    ),
   );
   console.log();
 
@@ -132,7 +134,10 @@ export async function check(args) {
     return;
   }
 
-  const facts = listFacts();
+  // Reference notes (`kind: note`) describe the system; they do not forbid
+  // anything, so they cannot make a proposal a re-litigation.
+  const all = listFacts();
+  const facts = all.filter((fact) => fact.kind !== "note");
   const { conflicts, related } = findConflicts(text, facts);
 
   if (jsonMode) {
@@ -141,6 +146,8 @@ export async function check(args) {
         {
           text,
           source,
+          consideredFacts: facts.length,
+          skippedNotes: all.length - facts.length,
           clean: conflicts.length === 0,
           conflicts: conflicts.map((h) => ({
             id: h.fact.id,

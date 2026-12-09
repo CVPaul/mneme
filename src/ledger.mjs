@@ -26,6 +26,7 @@ export const FACTS_DIR = ".ledger/facts";
 const META_KEYS = new Set([
   "id",
   "status",
+  "kind",
   "rationale",
   "rejected",
   "source",
@@ -159,6 +160,7 @@ export function listFacts(dir = FACTS_DIR) {
         meta,
         body,
         legacy,
+        kind: meta.kind || "decision",
         status: meta.status || (legacy ? "active" : "active"),
       });
     }
@@ -181,7 +183,7 @@ export function findFact(id, dir = FACTS_DIR) {
 /** Render an entry back to Markdown, metadata first. */
 export function renderEntry({ title, meta = {}, body = "" }) {
   const out = [`## ${title}`];
-  const order = ["id", "status", "created", "rationale", "rejected", "source", "supersedes", "tags"];
+  const order = ["id", "status", "kind", "created", "rationale", "rejected", "source", "supersedes", "tags"];
   for (const key of order) {
     const value = meta[key];
     if (!value) continue;

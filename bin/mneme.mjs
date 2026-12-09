@@ -57,6 +57,7 @@ const MNEME_COMMANDS = new Set([
   "propose",
   "review",
   "check",
+  "audit",
   "auto",
   "server",
   "up",
@@ -125,6 +126,11 @@ switch (command) {
     await check(args.slice(1));
     break;
   }
+  case "audit": {
+    const { audit } = await import("../src/commands/audit.mjs");
+    await audit(args.slice(1));
+    break;
+  }
   case "auto": {
     const { auto } = await import("../src/commands/auto.mjs");
     await auto(args.slice(1));
@@ -174,8 +180,11 @@ Usage:
   mneme facts --ids             List fact ids
   mneme facts --why <id>        Show provenance, rationale, rejected alternatives
   mneme check "<decision>"      Detect conflicts with existing facts (exit 2 = conflict)
+  mneme audit                   Which facts can actually stop a re-litigation
   mneme propose --file=... --content=... --reason=...
                                 Propose a new fact (pending human review)
+  mneme propose --file=... --from=<file> --action=replace
+                                Rewrite a facts file through the review gate
   mneme review                  List pending proposals
   mneme review <id> --approve   Approve and write to facts
   mneme review <id> --reject    Reject proposal

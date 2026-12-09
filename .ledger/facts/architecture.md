@@ -4,6 +4,7 @@
 
 - id: F-arch01
 - status: active
+- kind: note
 
 mneme uses a three-layer memory plane architecture that fully decouples information of different stability levels and lifetimes:
 
@@ -21,6 +22,7 @@ mneme uses a three-layer memory plane architecture that fully decouples informat
 
 - id: F-arch02
 - status: active
+- kind: note
 
 Layer 3 uses [OpenCode](https://opencode.ai) with [oh-my-opencode](https://github.com/nickarora/oh-my-opencode) for multi-agent orchestration. oh-my-opencode provides specialized agents (Sisyphus, Hephaestus, Prometheus, Atlas, etc.) that the user can switch between via Tab in the TUI.
 
@@ -35,6 +37,7 @@ A compaction hook automatically injects task state and facts overview into the c
 
 - id: F-arch03
 - status: active
+- kind: note
 
 ### Ledger (Long-term Decisions Layer)
 
@@ -69,6 +72,7 @@ A compaction hook automatically injects task state and facts overview into the c
 
 - id: F-arch04
 - status: active
+- kind: note
 
 ```
 Session start:
@@ -94,6 +98,7 @@ Before compaction:
 
 - id: F-arch05
 - status: active
+- kind: note
 
 ```
 project/
@@ -122,6 +127,7 @@ project/
 
 - id: F-arch06
 - status: active
+- kind: note
 
 - **mneme**: `npm install -g @xqli02/mneme` — unified CLI entry point (zero npm dependencies)
 - **OpenCode**: AI agent runtime

@@ -25,6 +25,11 @@ makes `mneme check` inert exactly where it matters most: on the project's own fa
   the platform layer, bd-owned Dolt, Markdown metadata, exit-code enforcement,
   coverage scoring) with their rejected alternatives, and `architecture.md` entries
   carry stable ids.
+- **`mneme audit`** — every entry now reports whether it can actually stop a
+  re-litigation: rejected alternatives, rationale, id. Exit `1` when a decision has
+  none, so migrating a legacy ledger is a list rather than an archaeology project.
+- **`kind: note`** — entries that describe the system instead of forbidding
+  something are tagged, and excluded from `check` and from the audit count.
 - **Guidance on phrasing rejections** — the `--rejected` option must be written the
   way the next agent would *propose* it, not the way you explain it afterwards.
   `check` matches the text before the dash against real proposals.

@@ -257,6 +257,19 @@ you would explain it afterwards:
 
 `mneme check` matches the part before the dash, against what the next agent types.
 
+Entries that describe the system instead of forbidding something are not
+decisions. Mark them so the guardrail does not pretend to enforce them:
+
+```markdown
+## Directory layout
+- id: F-arch05
+- status: active
+- kind: note
+```
+
+Run `mneme audit` to see which decisions are still unenforceable (no
+`rejected`, no `rationale`). Exit code `1` is the list to migrate.
+
 ## Task management reference
 
 ### Issue types
