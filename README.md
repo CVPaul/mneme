@@ -146,6 +146,16 @@ mneme is not an OpenCode add-on. It is a CLI plus two files, and every agent har
 
 - **context** — a four-line digest of the ledger, written into `AGENTS.md` between `<!-- mneme:begin -->` markers: how many decisions exist, how many are enforceable, a hash of the fact files, and the command that can refuse. Every harness below loads `AGENTS.md`, so this channel always works. It is a pointer, not a catalogue: the ids stay in the ledger, one `mneme facts` away.
 - **gate** — a hook that runs `mneme hook pre-tool` before a tool call, for harnesses that expose such an event.
+- **commit** — `mneme guard` in a git `pre-commit` hook, for everything the first two cannot reach.
+
+The third channel exists because the first two both depend on somebody remembering. `check` refuses a decision only if it is called, and on a harness without a pre-tool event nothing calls it — DSH is that harness here. `mneme guard` does not check your plan; it checks the ledger, for the two things that actually went wrong while building mneme:
+
+```bash
+mneme guard                   # exit 1 = the ledger cannot be trusted as written
+mneme setup --git-hook        # run it before every commit (keeps any hook you already have)
+```
+
+It fails when the digest no longer matches what `setup --write` would produce (a release changes the version in the block without touching a fact — that happened twice), and when a `kind: decision` entry was recorded without the alternatives it rejected, which makes it impossible for `check` to ever refuse anything.
 
 ```bash
 mneme setup pi --write        # .pi/extensions/mneme.ts      + digest
@@ -153,6 +163,7 @@ mneme setup opencode --write  # .opencode/plugin/mneme.ts    + digest
 mneme setup claude --write    # .claude/settings.json hooks  + digest
 mneme setup codex --write     # digest only (no pre-tool hook)
 mneme setup dsh --write       # digest only (no pre-tool hook)
+mneme setup --git-hook        # pre-commit guard (works with every harness)
 mneme setup                   # dry run: print the plan, write nothing
 mneme setup --check           # exit 1 if the digest no longer matches the facts
 ```
@@ -250,6 +261,8 @@ mneme auto --headless "..."  # non-interactive run
 | `mneme propose` / `mneme review` | Fact proposal and human approval |
 | `mneme propose --from=<file> --action=replace` | Rewrite a facts file through the same gate |
 | `mneme setup [harness] [--write]` | Wire the digest and, where possible, the gate into pi / opencode / claude / codex / dsh |
+| `mneme guard` | Exit 1 if the digest is stale or a decision has no rejected alternative |
+| `mneme setup --git-hook` | Install that guard as a git pre-commit hook |
 | `mneme setup --check` | Exit 1 if the digest no longer matches the facts |
 | `mneme hook session-start` / `pre-tool` | The harness-facing contract: digest on stdout, exit 2 blocks |
 | `mneme ready` / `list` / `show` | Task queries |

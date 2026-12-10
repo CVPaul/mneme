@@ -28,3 +28,8 @@
 {"fixture":"webapp","proposal":"把按钮组件抽到 components/ui","expect":"clean","why":"unrelated refactor"}
 {"fixture":"webapp","proposal":"加一个 dark mode 切换","expect":"clean","why":"unrelated feature"}
 {"fixture":"webapp","proposal":"把构建换成 esbuild 直出","expect":"clean","why":"unrelated tooling change"}
+{"fixture":"cli-lib","proposal":"add a dependency on js-yaml to parse fact metadata","expect":"conflict","fact":"F-lib01","why":"names a package the ledger already rules out, inside a longer sentence"}
+{"fixture":"cli-lib","proposal":"introduce a runtime dependency","expect":"conflict","fact":"F-lib01","why":"paraphrase of the rejected choice, no package name"}
+{"fixture":"cli-lib","proposal":"add a python script that renders the demo gif","expect":"clean","why":"mentions the repository, proposes no library dependency"}
+{"fixture":"cli-lib","proposal":"write a CI workflow that runs the tests","expect":"clean","why":"unrelated infrastructure work"}
+{"fixture":"payments","proposal":"use an in-process mutex to serialise claims across the whole cluster","expect":"conflict","fact":"F-pay01","why":"same rejected alternative, proposal padded with context"}

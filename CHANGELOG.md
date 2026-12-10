@@ -1,5 +1,34 @@
 # Changelog
 
+## v0.5.4 — The guard that does not need to be remembered
+
+Running `mneme check` five times in one session returned `0` every time, including
+for "add a dependency on js-yaml", which re-proposes the rejected option in
+`F-dec01`. Two things were wrong.
+
+**`dependency` and `dependencies` were different words.** `-ies` folded to `-y`
+on one side only, so `introduce a runtime dependency` scored 0.27 against the
+option `npm runtime dependencies`. Stems now converge, and a trailing `-y` comes
+off both sides.
+
+**A longer sentence diluted the score.** Coverage measures how much of the
+proposal the option explains, so explaining yourself was a way past the guard:
+`add a dependency on js-yaml to parse fact metadata` scored 0.33 against a
+threshold of 0.34. Identifiers that name exactly one thing (`js-yaml`, `zod`,
+`@scope/pkg`, `node:fs`) now count as anchors once two tokens are shared.
+
+Measured on the same bench, with five new probes taken from the session that
+found this: **19/23 → 21/23 caught, 0/12 false positives → 0/12**. The two
+remaining misses are the documented limits (cross-language, and `.env` vs
+`dotenv`), not regressions.
+
+A guard only helps if something runs it, and nothing ran it. `mneme guard` checks
+the ledger itself — digest current, every decision carrying a rejection — and
+`mneme setup --git-hook` wires it into `pre-commit` without replacing an existing
+hook (beads installs its own). `--check` now compares the whole block instead of
+just the facts hash, which immediately caught this repository's own digest
+claiming `mneme 0.5.1` while the code was on 0.5.3.
+
 ## v0.5.3 — A face, and the colour to render it
 
 `docs/demo.gif` is now the first thing in the README: `mneme demo` typed out one

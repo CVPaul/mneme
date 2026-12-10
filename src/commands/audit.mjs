@@ -32,23 +32,12 @@ function truncate(text, target) {
   return text.length <= target ? text : text.slice(0, target - 1) + "…";
 }
 
-export async function audit(args) {
-  const jsonMode = args.includes("--json");
-  const quiet = args.includes("--quiet");
-
-  if (!existsSync(FACTS_DIR)) {
-    log.fail(".ledger/facts/ not found — run `mneme init` to create it.");
-    process.exitCode = 1;
-    return;
-  }
-
+/**
+ * The ledger's enforcement state, shared by `audit` and `guard` so the two can
+ * never disagree about what counts as enforceable.
+ */
+export function factSummary() {
   const facts = listFacts();
-  if (facts.length === 0) {
-    log.fail("No facts in .ledger/facts/ — nothing to enforce.");
-    process.exitCode = 1;
-    return;
-  }
-
   const rows = facts.map((fact) => {
     const rejected = fact.meta.rejected || [];
     const isNote = fact.kind === "note";
@@ -70,10 +59,29 @@ export async function audit(args) {
 
   const notes = rows.filter((r) => r.kind === "note");
   const decisions = rows.filter((r) => r.kind !== "note");
-  const enforceable = decisions.filter((r) => r.enforceable).length;
-  const legacy = decisions.filter((r) => r.legacy).length;
-  const noRationale = decisions.filter((r) => r.enforceable && !r.rationale).length;
-  const unenforceable = decisions.filter((r) => !r.enforceable);
+  return {
+    facts,
+    rows,
+    notes,
+    decisions,
+    enforceable: decisions.filter((r) => r.enforceable).length,
+    legacy: decisions.filter((r) => r.legacy).length,
+    noRationale: decisions.filter((r) => r.enforceable && !r.rationale).length,
+    unenforceable: decisions.filter((r) => !r.enforceable),
+  };
+}
+
+export async function audit(args) {
+  const jsonMode = args.includes("--json");
+  const quiet = args.includes("--quiet");
+
+  if (!existsSync(FACTS_DIR)) {
+    log.fail(".ledger/facts/ not found — run `mneme init` to create it.");
+    process.exitCode = 1;
+    return;
+  }
+
+  const { facts, rows, notes, decisions, enforceable, legacy, noRationale, unenforceable } = factSummary();
 
   if (jsonMode) {
     console.log(

@@ -61,6 +61,7 @@ const MNEME_COMMANDS = new Set([
   "review",
   "check",
   "audit",
+  "guard",
   "hook",
   "setup",
   "demo",
@@ -135,6 +136,11 @@ switch (command) {
   case "audit": {
     const { audit } = await import("../src/commands/audit.mjs");
     await audit(args.slice(1));
+    break;
+  }
+  case "guard": {
+    const { guardCommand } = await import("../src/commands/guard.mjs");
+    process.exitCode = await guardCommand(args.slice(1));
     break;
   }
   case "hook": {

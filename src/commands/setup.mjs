@@ -14,11 +14,12 @@
  * users' trust.
  */
 
-import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync } from "node:fs";
-import { join, dirname } from "node:path";
+import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, chmodSync } from "node:fs";
+import { join, dirname, isAbsolute } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
 import { listFacts } from "../ledger.mjs";
+import { execTool } from "../platform.mjs";
 import { color } from "../utils.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -27,6 +28,33 @@ const VERSION = JSON.parse(readFileSync(join(HERE, "..", "..", "package.json"), 
 
 const BEGIN = "<!-- mneme:begin";
 const END = "<!-- mneme:end -->";
+
+const HOOK_BEGIN = "# --- BEGIN MNEME GUARD ---";
+const HOOK_END = "# --- END MNEME GUARD ---";
+
+const HOOK_BODY = `${HOOK_BEGIN}
+# Added by \`mneme setup --git-hook\`. Runs before every commit.
+# The guard checks the ledger itself, not your code: a digest that went stale
+# after a release, and decisions recorded without the alternatives they rejected.
+_mneme_find() {
+  if command -v mneme >/dev/null 2>&1; then
+    echo "mneme guard"
+  elif [ -f node_modules/@xqli02/mneme/bin/mneme.mjs ]; then
+    echo "node node_modules/@xqli02/mneme/bin/mneme.mjs guard"
+  elif [ -f bin/mneme.mjs ]; then
+    echo "node bin/mneme.mjs guard"
+  fi
+}
+_mneme_cmd="$(_mneme_find)"
+if [ -n "$_mneme_cmd" ]; then
+  if ! $_mneme_cmd; then
+    echo >&2 ""
+    echo >&2 "mneme guard: the ledger is inconsistent, so this commit is refused."
+    echo >&2 "  fix it, or skip once with: git commit --no-verify"
+    exit 1
+  fi
+fi
+${HOOK_END}`;
 
 const HOOK_CMD = "mneme hook";
 
@@ -160,15 +188,25 @@ function digestStatus(root) {
   if (start === -1) return { state: "missing", detail: "no digest block in AGENTS.md" };
 
   const end = text.indexOf(END, start);
-  const block = text.slice(start, end === -1 ? undefined : end);
-  const recorded = block.match(/sha ([0-9a-f]{8})/)?.[1];
-  const current = ledgerState(root).sha;
+  const block = text.slice(start, end === -1 ? undefined : end + END.length);
+  const status = ledgerState(root);
 
-  if (!recorded) return { state: "stale", detail: "block carries no sha" };
-  if (recorded !== current) {
-    return { state: "stale", detail: `facts changed since the block was written (block ${recorded}, facts ${current})` };
+  // Compare the whole block, not only the facts hash. The block also carries the
+  // version and the wording, and both change without a fact changing: after a
+  // release the digest still said "mneme 0.4.1" while the facts hash matched, so
+  // --check reported it current. Only the timestamp is allowed to differ.
+  // Line endings are not part of the contract: the file is checked out with the
+  // platform's endings, and the generated block always uses "\n".
+  const normalize = (s) =>
+    s.replace(/\r\n/g, "\n").replace(/generated [^·]+·/, "generated <timestamp> ·");
+  if (normalize(block) !== normalize(digestBlock(root))) {
+    const recorded = block.match(/sha ([0-9a-f]{8})/)?.[1];
+    const why = recorded && recorded !== status.sha
+      ? `facts changed since the block was written (block ${recorded}, facts ${status.sha})`
+      : "the block is stale (mneme version or wording changed, facts did not)";
+    return { state: "stale", detail: why };
   }
-  return { state: "current", detail: `sha ${current}` };
+  return { state: "current", detail: `sha ${status.sha}` };
 }
 
 function mergeJson(file, additions) {
@@ -184,13 +222,70 @@ function mergeJson(file, additions) {
   return { ok: true, content: JSON.stringify(merged, null, 2) + "\n", existed: existsSync(file) };
 }
 
+/**
+ * Install the guard into git's pre-commit hook.
+ *
+ * Appends rather than replaces: repositories that already have a hook (beads
+ * writes its own into .beads/hooks on install) must keep it, and a tool that
+ * overwrites somebody else's hook gets uninstalled. Idempotent — a second run
+ * rewrites only the marked section.
+ */
+function installGitHook(root) {
+  const configured = execTool("git", ["config", "core.hooksPath"], { cwd: root });
+  const raw = configured.ok ? configured.stdout.trim() : "";
+  const dir = raw ? (isAbsolute(raw) ? raw : join(root, raw)) : join(root, ".git", "hooks");
+
+  if (!existsSync(dir)) {
+    try {
+      mkdirSync(dir, { recursive: true });
+    } catch {
+      return { ok: false, detail: `cannot create ${dir}` };
+    }
+  }
+
+  const file = join(dir, "pre-commit");
+  let text = existsSync(file) ? readFileSync(file, "utf-8") : "#!/bin/sh\n";
+  const start = text.indexOf(HOOK_BEGIN);
+
+  if (start !== -1) {
+    const end = text.indexOf(HOOK_END, start);
+    text = text.slice(0, start) + HOOK_BODY + (end === -1 ? "" : text.slice(end + HOOK_END.length));
+  } else {
+    text = `${text.replace(/\s*$/, "")}\n\n${HOOK_BODY}\n`;
+  }
+
+  writeFileSync(file, text, "utf-8");
+  if (process.platform !== "win32") {
+    try {
+      chmodSync(file, 0o755);
+    } catch {
+      /* the file may be on a filesystem without modes; git only needs the shebang */
+    }
+  }
+  return { ok: true, detail: file };
+}
+
 export async function setupCommand(args) {
   const write = args.includes("--write");
   const noDigest = args.includes("--no-digest");
   const checkOnly = args.includes("--check");
+  const gitHook = args.includes("--git-hook");
   const dirFlag = args.find((a) => a.startsWith("--dir="));
   const root = dirFlag ? dirFlag.slice("--dir=".length) : process.cwd();
   const requested = args.filter((a) => !a.startsWith("-") && !a.startsWith("--dir="));
+
+  if (gitHook) {
+    const install = installGitHook(root);
+    if (!install.ok) {
+      console.error(`mneme setup --git-hook: ${install.detail}`);
+      return 1;
+    }
+    console.log(`guard    pre-commit hook ${existsSync(install.detail) ? "written" : "written"} — ${install.detail}`);
+    if (requested.length === 0) {
+      console.log(`         the hook runs \`mneme guard\` before every commit; skip once with --no-verify`);
+      return 0;
+    }
+  }
 
   if (checkOnly) {
     const status = digestStatus(root);
@@ -298,4 +393,4 @@ export async function setupCommand(args) {
   return 0;
 }
 
-export { HARNESSES, digestBlock, upsertDigest };
+export { HARNESSES, digestBlock, upsertDigest, digestStatus, installGitHook };

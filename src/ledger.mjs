@@ -228,6 +228,12 @@ const CJK_STOP = new Set([
 function stem(token) {
   let t = token;
 
+  // "dependencies" and "dependency" are the same word to a reader and were two
+  // different tokens here, so "introduce a runtime dependency" walked past an
+  // entry whose rejected option said "npm runtime dependencies". Fold -ies to
+  // -y first, then take the final -y off both sides.
+  if (t.length > 4 && t.endsWith("ies")) t = t.slice(0, -3) + "y";
+
   // Plural before the verb suffixes, so "strings" and "string" land together
   // instead of "strings" → "string" while "string" → "str".
   if (t.length > 4 && t.endsWith("s") && !t.endsWith("ss")) t = t.slice(0, -1);
@@ -242,6 +248,10 @@ function stem(token) {
 
   // The trailing-e strip is what makes "coding" and "code" meet at "cod".
   if (t.length > 3 && t.endsWith("e")) t = t.slice(0, -1);
+
+  // Same for -y: "dependency" and "dependent" should not both disagree with
+  // "dependencies". Only for longer words, so "key" and "day" survive.
+  if (t.length > 4 && t.endsWith("y")) t = t.slice(0, -1);
 
   return t;
 }
@@ -372,6 +382,17 @@ export function scoreFact(proposalTokens, fact) {
       }
     } else if (!sharesContext) {
       score *= 0.4;
+    }
+
+    // Identifiers are not ordinary words. "js-yaml", "@scope/pkg", "node:fs" and
+    // "utf8mb4" name one thing and nothing else, so meeting one in both the
+    // option and the proposal is evidence that survives a longer sentence:
+    // "add a dependency on js-yaml to parse fact metadata" is seven tokens and
+    // used to score 0.33 against a six-token option and be let through. Plain
+    // words keep the coverage rule, because "service" appears in everything.
+    if (sharedCount >= 2) {
+      const anchored = [...optionTokens].filter((token) => /[^a-z0-9]/.test(token));
+      if (anchored.some((token) => proposalTokens.has(token))) score = Math.max(score, 0.45);
     }
 
     // An option written as a full sentence ("start coding first and read the
