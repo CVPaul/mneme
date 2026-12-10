@@ -33,6 +33,7 @@ import {
   platformLabel,
   runLiveTool,
 } from "../utils.mjs";
+import { upsertDigest } from "./setup.mjs";
 import {
   DOLT_DATA_DIR,
   DOLT_PORT,
@@ -406,15 +407,34 @@ ${color.bold("mneme init")} — Three-layer memory architecture for AI agents${l
     log.info("  Re-run with --yes to let mneme attempt the install for you.");
   }
 
-  // Done
+  // Give the agent the ledger without waiting for a separate `mneme setup`.
+  // The digest is what makes the first session see the facts at all; a scaffold
+  // nobody is told about is a scaffold nobody reads.
+  const agentsPath = join(process.cwd(), "AGENTS.md");
+  if (existsSync(agentsPath)) {
+    const before = readFileSync(agentsPath, "utf-8");
+    const after = upsertDigest(before, process.cwd());
+    if (after !== before) writeFileSync(agentsPath, after, "utf-8");
+  }
+
+  // Done — say what actually works, not just that the command finished.
+  const taskLayer = doltOk && bdOk ? color.green("ready") : color.yellow("unavailable (dolt/bd missing)");
   console.log(`
 ${color.bold("===============================")}
   ${color.green("mneme init complete")}
 ${color.bold("===============================")}
 
+  ${color.bold("Ledger")}      ${color.green("ready")} — ${color.dim("facts are files; check and audit work now")}
+  ${color.bold("Tasks")}       ${taskLayer}
+
+${color.bold("See it work:")}
+  mneme demo                     # three decisions, two refusals, nothing to install
+  mneme check "your plan"        # exit 2 = already rejected
+  mneme audit                    # entries that are still claims, not decisions
+
 ${color.bold("Next steps:")}
-  mneme                      # Start coding with AI agent
+  mneme                          # Start coding with AI agent
   mneme ready                    # Check available tasks
-  mneme doctor               # Verify everything is healthy
+  mneme doctor                   # Verify everything is healthy
 `);
 }

@@ -1,5 +1,38 @@
 # Changelog
 
+## v0.5.0 — The first sixty seconds
+
+Every previous release improved the ledger. None of them improved the moment a
+stranger meets it, and that moment was the problem: `mneme init` scaffolded four
+facts with no rejected alternatives, so `mneme audit` started at `0/4` and
+`mneme check` allowed everything. The first impression of a guardrail was a
+guardrail that never fires.
+
+**`mneme demo`** — three decisions, three proposals, two refusals. Needs no dolt,
+no bd, no git, no network; nothing but Node. It asserts the refusals itself and
+exits 1 if the matcher ever stops producing them.
+
+**The templates are decisions now.** Each scaffolded facts file ships one
+complete entry with `rationale` and `rejected`, so a fresh ledger is `4/4
+enforceable` and `mneme check` can refuse something on day zero. Placeholder
+comments became prose that says what a decision needs to contain.
+
+**The digest is a pointer, not a catalogue.** It used to list every fact id and
+title: 1316 bytes, 23 lines, 10.1% of the injected `AGENTS.md` — and it still
+could not answer "is my plan allowed", because the rejected alternatives were not
+in it. It is now four lines: counts, areas, a hash of the fact files, and the one
+command that can refuse. Reading it tells you a ledger exists and is current;
+`mneme check` is what actually answers the question.
+
+**`mneme setup --check`** — exits 1 when the digest no longer matches the facts on
+disk. Detection of staleness is the point: an injected block that has drifted is
+worse than none, because it keeps looking authoritative.
+
+**`mneme init` says what works.** It now injects the digest itself, and closes
+with `Ledger ready` / `Tasks unavailable (dolt/bd missing)` instead of implying
+everything succeeded. It still exits 0 in that case — a ledger with no task layer
+is a legitimate install — but it no longer hides which half you got.
+
 ## v0.4.1 — The block message quotes what was about to happen
 
 The guard printed the rejected option twice: once as `rejected earlier`, once as

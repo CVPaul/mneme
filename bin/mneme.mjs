@@ -63,6 +63,7 @@ const MNEME_COMMANDS = new Set([
   "audit",
   "hook",
   "setup",
+  "demo",
   "auto",
   "server",
   "up",
@@ -146,6 +147,11 @@ switch (command) {
     process.exitCode = await setupCommand(args.slice(1));
     break;
   }
+  case "demo": {
+    const { demoCommand } = await import("../src/commands/demo.mjs");
+    process.exitCode = await demoCommand();
+    break;
+  }
   case "auto": {
     const { auto } = await import("../src/commands/auto.mjs");
     await auto(args.slice(1));
@@ -191,6 +197,7 @@ Usage:
   mneme                         Start opencode TUI
 
   ${bold("Memory management (Ledger):")}
+  mneme demo                    See the guardrail refuse something (needs no dolt, no bd, no git)
   mneme facts [name] [--stats]  View facts
   mneme facts --ids             List fact ids
   mneme facts --why <id>        Show provenance, rationale, rejected alternatives

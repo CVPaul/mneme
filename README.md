@@ -28,6 +28,29 @@ Three rules keep the layers honest:
 2. **Every decision records its rejected alternatives.** A fact that only states a conclusion cannot stop anyone from re-deciding — the `--rejected` lines are the part that does the work.
 3. **Task state never lives in the conversation.** It lives in Beads, so compaction cannot destroy it.
 
+## See it refuse something, in sixty seconds
+
+```bash
+npx @xqli02/mneme demo
+```
+
+No dolt, no bd, no git, no network — this needs nothing but Node. It builds a throwaway ledger with three decisions, proposes three things, and two of them are refused:
+
+```
+  $ mneme check "add a metrics endpoint to the server"
+    exit 0  allowed — nothing in the ledger rejects this
+
+  $ mneme check "store money as floating point dollars"
+    exit 2  blocked by F-demo02 Money is stored as integer cents
+             rejected earlier: floating point dollars
+
+  $ mneme check "switch task claiming to SQLite"
+    exit 2  blocked by F-demo01 Task claiming uses PostgreSQL advisory locks
+             rejected earlier: SQLite
+```
+
+That exit code is the product. It is what your agent harness sees before it writes the code.
+
 ### The guardrail
 
 Before acting, an agent runs:
@@ -119,7 +142,7 @@ mneme has **zero npm dependencies** — everything above is Node built-ins plus 
 
 mneme is not an OpenCode add-on. It is a CLI plus two files, and every agent harness can be given both through two channels:
 
-- **context** — a budgeted digest of the ledger, written into `AGENTS.md` between `<!-- mneme:begin -->` markers. Every harness below loads `AGENTS.md`, so this channel always works.
+- **context** — a four-line digest of the ledger, written into `AGENTS.md` between `<!-- mneme:begin -->` markers: how many decisions exist, how many are enforceable, a hash of the fact files, and the command that can refuse. Every harness below loads `AGENTS.md`, so this channel always works. It is a pointer, not a catalogue: the ids stay in the ledger, one `mneme facts` away.
 - **gate** — a hook that runs `mneme hook pre-tool` before a tool call, for harnesses that expose such an event.
 
 ```bash
@@ -129,7 +152,11 @@ mneme setup claude --write    # .claude/settings.json hooks  + digest
 mneme setup codex --write     # digest only (no pre-tool hook)
 mneme setup dsh --write       # digest only (no pre-tool hook)
 mneme setup                   # dry run: print the plan, write nothing
+mneme setup --check           # exit 1 if the digest no longer matches the facts
 ```
+
+`--check` exists because a digest that silently goes stale is worse than no digest: it keeps looking authoritative after the facts have moved. Run it in CI, or after `mneme review --approve`.
+
 
 | Harness | Context | Gate | Verified here |
 |---|---|---|---|
@@ -202,6 +229,7 @@ mneme auto --headless "..."  # non-interactive run
 | Command | What it does |
 |---|---|
 | `mneme` | Launch the OpenCode TUI |
+| `mneme demo` | Three decisions, two refusals, nothing to install |
 | `mneme init [cn] [--yes]` | Scaffold the three layers, install optional deps |
 | `mneme doctor` | Check dependencies and project health |
 | `mneme status` | Three-layer dashboard |
@@ -214,6 +242,7 @@ mneme auto --headless "..."  # non-interactive run
 | `mneme propose` / `mneme review` | Fact proposal and human approval |
 | `mneme propose --from=<file> --action=replace` | Rewrite a facts file through the same gate |
 | `mneme setup [harness] [--write]` | Wire the digest and, where possible, the gate into pi / opencode / claude / codex / dsh |
+| `mneme setup --check` | Exit 1 if the digest no longer matches the facts |
 | `mneme hook session-start` / `pre-tool` | The harness-facing contract: digest on stdout, exit 2 blocks |
 | `mneme ready` / `list` / `show` | Task queries |
 | `mneme create` / `update` / `close` / `dep` | Task mutations |

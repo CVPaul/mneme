@@ -8,7 +8,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync, appendFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
@@ -63,7 +63,43 @@ test("--write installs the pi extension and injects the digest", () => {
     const agents = readFileSync(join(dir, "AGENTS.md"), "utf-8");
     assert.match(agents, /Existing content\./);
     assert.match(agents, /<!-- mneme:begin/);
-    assert.match(agents, /F-s01/);
+    // A pointer, not a catalogue: the ids stay in the ledger, where `mneme facts`
+    // can page through them. The block only says how much there is, whether it is
+    // current, and the one command that can refuse.
+    assert.match(agents, /1 decision\(s\), 1 enforceable/);
+    assert.match(agents, /area[s]?: decisions/);
+    assert.match(agents, /sha [0-9a-f]{8}/);
+    assert.match(agents, /mneme check/);
+    assert.doesNotMatch(agents, /F-s01/);
+    const block = agents.slice(agents.indexOf("<!-- mneme:begin"), agents.indexOf("<!-- mneme:end -->"));
+    assert.ok(block.split("\n").length <= 4, `digest grew to ${block.split("\n").length} lines`);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("--check reports a current digest and catches a stale one", () => {
+  const dir = project();
+  try {
+    setup(dir, "pi", "--write");
+
+    const fresh = setup(dir, "pi", "--check");
+    assert.equal(fresh.status, 0, fresh.stdout + fresh.stderr);
+    assert.match(fresh.stdout, /current/);
+
+    // Adding a fact after the block was written is exactly how it goes stale.
+    appendFileSync(
+      join(dir, ".ledger", "facts", "decisions.md"),
+      "\n\n## Use a queue\n\n- id: F-s02\n- status: active\n- rationale: retries need a place to live\n- rejected: polling loop — every worker wakes on every task\n",
+      "utf-8",
+    );
+
+    const stale = setup(dir, "pi", "--check");
+    assert.equal(stale.status, 1);
+    assert.match(stale.stderr, /stale/);
+
+    setup(dir, "pi", "--write");
+    assert.equal(setup(dir, "pi", "--check").status, 0);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
