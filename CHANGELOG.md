@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.4.1 — The block message quotes what was about to happen
+
+The guard printed the rejected option twice: once as `rejected earlier`, once as
+`this proposal`. A guard that misquotes the action it just stopped is worse than
+one that says nothing, because the model then argues with the wrong text. It now
+prints `you were about to: <the actual proposal>`.
+
+Also: `bin/mneme.mjs` strips a BOM before parsing `package.json`. That is not
+hypothetical — a PowerShell `Set-Content -Encoding utf8` put one there during
+this release, and `mneme --version` died with `SyntaxError: Unexpected token
+'\ufeff'` on the first command anyone runs.
+
 ## v0.4.0 — Every harness, not just OpenCode
 
 The guardrail only worked inside OpenCode: a plugin, an event, a tool. That made

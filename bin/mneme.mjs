@@ -32,8 +32,11 @@ import { createInterface } from "node:readline";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
+// A BOM in package.json is the difference between "mneme works" and a stack
+// trace on the very first command a user runs. Windows editors add them, and
+// JSON.parse does not strip them.
 const pkg = JSON.parse(
-  readFileSync(join(__dirname, "..", "package.json"), "utf-8"),
+  readFileSync(join(__dirname, "..", "package.json"), "utf-8").replace(/^\uFEFF/, ""),
 );
 
 const args = process.argv.slice(2);
