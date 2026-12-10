@@ -122,15 +122,17 @@ function blockedBy(text) {
   return result.conflicts;
 }
 
-function describe(conflict) {
+function describe(conflict, proposal) {
   const fact = conflict.fact;
   const line = `mneme: already decided — ${fact.id} ${fact.title}`;
   const why = conflict.scope === "rejected" ? optionName(conflict.text) : fact.meta.rationale || "";
   const where = fact.file ? `\n  in ${fact.file}` : "";
+  const shown = String(proposal || "").replace(/\s+/g, " ").trim().slice(0, 160);
   return (
     `${line}\n` +
     (why ? `  rejected earlier: ${why}\n` : "") +
-    `  this proposal: ${String(conflict.text || "").slice(0, 160)}${where}\n` +
+    (shown ? `  you were about to: ${shown}${shown.length >= 160 ? "…" : ""}` : ``) +
+    `${where}\n` +
     `\nIf that decision is genuinely outdated, propose a replacement — do not override it silently.`
   );
 }
@@ -174,7 +176,7 @@ export async function hookCommand(args) {
       return 0;
     }
 
-    const message = describe(conflicts[0]);
+    const message = describe(conflicts[0], proposal);
     if (json) {
       process.stdout.write(
         JSON.stringify(
