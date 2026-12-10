@@ -321,7 +321,7 @@ mneme update <id> --notes="Progress notes"
 mneme close <id> --reason="Done"
 ```
 
-<!-- mneme:begin · generated 2026-12-10T08:46:52Z · 18 decisions · sha 36072eef · mneme 0.5.5 -->
+<!-- mneme:begin · generated 2026-12-10T09:04:33Z · 18 decisions · sha 36072eef · mneme 0.5.6 -->
 Ledger: 18 decision(s), 18 enforceable, 6 note(s) · areas: architecture, decisions, invariants, performance_rules, pitfalls
 Before a non-trivial decision: mneme check "<your plan>" — exit 2 means it was already rejected
 <!-- mneme:end -->

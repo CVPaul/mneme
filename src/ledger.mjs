@@ -445,7 +445,11 @@ export function scoreFact(proposalTokens, fact) {
  * @param {{threshold?: number, related?: number}} opts
  */
 export function findConflicts(text, facts, opts = {}) {
-  const threshold = opts.threshold ?? 0.34;
+  // 0.34 is not a guess: bench/calibrate.mjs shows the nearest false positive
+  // scores 0.25 and the nearest miss 0.33, so the block line sits in an 0.08-wide
+  // gap and no threshold in 0.26–0.33 buys anything without eating that margin.
+  const envThreshold = Number(process.env.MNEME_CONFLICT_THRESHOLD);
+  const threshold = opts.threshold ?? (Number.isFinite(envThreshold) && envThreshold > 0 ? envThreshold : 0.34);
   const related = opts.related ?? 0.2;
   const tokens = tokenize(text);
 

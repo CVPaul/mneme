@@ -123,3 +123,28 @@ test("an entry that is not a decision is skipped by status", () => {
   ];
   assert.equal(findConflicts("use PostgreSQL for claiming", facts).conflicts.length, 0);
 });
+
+test("MNEME_CONFLICT_THRESHOLD moves the block line", () => {
+  const facts = [
+    {
+      id: "F-1",
+      status: "active",
+      title: "Task claiming uses PostgreSQL advisory locks",
+      meta: { rejected: ["Redis lock around the claim path — a second system that can be down"] },
+      body: "",
+    },
+  ];
+  // Scores 0.25: related to the fact, but caching is not re-litigating the lock.
+  const proposal = "cache exchange rates in Redis for 60 seconds";
+
+  // The probe sits in the hint band by default, and a project with different
+  // vocabulary can move the line without a code change.
+  assert.equal(findConflicts(proposal, facts).conflicts.length, 0);
+
+  process.env.MNEME_CONFLICT_THRESHOLD = "0.10";
+  try {
+    assert.equal(findConflicts(proposal, facts).conflicts.length, 1);
+  } finally {
+    delete process.env.MNEME_CONFLICT_THRESHOLD;
+  }
+});

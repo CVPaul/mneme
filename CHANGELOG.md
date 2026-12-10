@@ -1,5 +1,22 @@
 # Changelog
 
+## v0.5.6 — Where the threshold belongs, and why it does not move
+
+`bench/calibrate.mjs` scores every probe with the threshold at zero and sweeps it,
+so the 0.34 in the matcher stops being a number somebody picked.
+
+The result is not a better threshold. On the current corpus the nearest false
+positive scores 0.25 and the nearest miss 0.33, so the block line sits in an
+0.08-wide gap. Dropping to 0.26 would catch one more probe and leave 0.01 of
+margin above a real false positive — that is fitting the corpus, not calibrating
+it. The default stays, and the headroom becomes the documented number: any rule
+change that inflates scores by more than about 0.08 starts producing false
+positives here.
+
+`MNEME_CONFLICT_THRESHOLD` overrides it for a project whose vocabulary is nothing
+like the corpus, and `bench/README.md` records the frontier and the two caveats
+this bench cannot escape.
+
 ## v0.5.5 — A guardrail, not a memory layer
 
 The README sold recall, and recall is the one thing a very large context window
