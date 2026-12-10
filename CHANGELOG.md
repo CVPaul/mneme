@@ -1,5 +1,32 @@
 # Changelog
 
+## v0.5.7 — Associations are evidence, never weights
+
+The idea worth taking seriously: a ledger where facts that keep appearing together
+grow thicker links, so the system gets better as it is used. The mechanism is
+wrong. Co-occurrence measures the agent's phrasing habits rather than the
+project's structure, and a self-thickening link changes `check`'s verdicts without
+any person deciding anything — which is the one thing this tool cannot do.
+
+`mneme correlate` is the honest version: a pure function of the fact files that
+reports contradictions (`F-a rejects X` while `F-b` is titled `X`) and duplicate
+titles, as proposals for a person. Run it twice, get the same answer, and every
+finding can be restated to somebody who is about to have their commit refused.
+
+Two checks were written and then deleted rather than tuned:
+
+- **restated-rule** — flagging rejected options that restate their own rule
+  instead of naming an alternative. The signal is real, but every heuristic for
+  it flagged twelve of eighteen facts, including good options, because an option
+  about `bd edit` naturally shares `bd` and `edit` with the fact discussing it.
+  A checker that cries wolf twelve times is worse than no checker.
+- **duplicate bodies** — comparing full bodies reported facts written from
+  different angles. Titles only now, which is crisp: the highest unrelated title
+  overlap in this repository is 0.50 and the bar is 0.70.
+
+The design constraint is proposed as a decision (`p-12i53126`) so a future session
+does not helpfully add the weights back.
+
 ## v0.5.6 — Where the threshold belongs, and why it does not move
 
 `bench/calibrate.mjs` scores every probe with the threshold at zero and sweeps it,

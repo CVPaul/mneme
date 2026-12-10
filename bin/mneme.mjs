@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 /**
- * mneme CLI — Three-layer memory architecture for AI coding agents.
+ * mneme CLI — Decision ledger and guardrail for AI coding agents.
  *
  * Unified entry point that routes to:
  *   1. mneme's own commands (init, doctor, status, compact, facts, propose, review, auto, server)
@@ -62,6 +62,7 @@ const MNEME_COMMANDS = new Set([
   "check",
   "audit",
   "guard",
+  "correlate",
   "hook",
   "setup",
   "demo",
@@ -138,6 +139,11 @@ switch (command) {
     await audit(args.slice(1));
     break;
   }
+  case "correlate": {
+    const { correlate } = await import("../src/commands/correlate.mjs");
+    process.exitCode = await correlate(args.slice(1));
+    break;
+  }
   case "guard": {
     const { guardCommand } = await import("../src/commands/guard.mjs");
     process.exitCode = await guardCommand(args.slice(1));
@@ -197,7 +203,7 @@ switch (command) {
   case "--help":
   case "-h":
     console.log(`
-mneme ${pkg.version} — Three-layer memory architecture for AI coding agents
+mneme ${pkg.version} — Decision ledger and guardrail for AI coding agents
 
 Usage:
   mneme                         Start opencode TUI
@@ -209,6 +215,8 @@ Usage:
   mneme facts --why <id>        Show provenance, rationale, rejected alternatives
   mneme check "<decision>"      Detect conflicts with existing facts (exit 2 = conflict)
   mneme audit                   Which facts can actually stop a re-litigation
+  mneme correlate               Contradictions and duplicates already in the ledger
+  mneme guard                   Exit 1 if the digest is stale or a fact is unenforceable
   mneme setup [harness] [--write]
                                 Wire the guardrail into pi / opencode / claude /
                                 codex / dsh (default: dry run, prints the plan)

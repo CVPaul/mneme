@@ -1,5 +1,5 @@
 /**
- * mneme init — Initialize three-layer memory architecture in the current directory.
+ * mneme init — Initialize the decision ledger in the current directory.
  *
  * Steps:
  *   1. Check/install dependencies (git, opencode, dolt, bd)
@@ -409,7 +409,7 @@ export async function init(args = []) {
       : "en";
 
   console.log(`
-${color.bold("mneme init")} — Three-layer memory architecture for AI agents${locale !== "en" ? ` (${locale})` : ""}
+${color.bold("mneme init")} — Decision ledger and guardrail for AI coding agents${locale !== "en" ? ` (${locale})` : ""}
 `);
 
   log.info(`Platform: ${platformLabel()}`);

@@ -269,6 +269,7 @@ mneme auto --headless "..."  # non-interactive run
 | `mneme propose` / `mneme review` | Fact proposal and human approval |
 | `mneme propose --from=<file> --action=replace` | Rewrite a facts file through the same gate |
 | `mneme setup [harness] [--write]` | Wire the digest and, where possible, the gate into pi / opencode / claude / codex / dsh |
+| `mneme correlate` | Contradictions and duplicate titles already in the ledger, as proposals |
 | `mneme guard` | Exit 1 if the digest is stale or a decision has no rejected alternative |
 | `mneme setup --git-hook` | Install that guard as a git pre-commit hook |
 | `mneme setup --check` | Exit 1 if the digest no longer matches the facts |
@@ -322,6 +323,7 @@ Check that `.opencode/plugins/mneme.ts` and `opencode.json` were scaffolded, and
 
 - **No RAG.** Facts are curated and human-approved, not retrieved by embedding similarity. A wrong fact stays wrong until someone fixes it, and that is the point.
 - **Decisions carry their counter-arguments.** A fact stores what was rejected and why, so the next agent inherits the reasoning, not just the verdict.
+- **Associations are evidence, never weights.** A fact-to-fact link that gets stronger the more it is used measures an agent's phrasing habits, not the project, and it changes verdicts without a person deciding anything. `mneme correlate` derives its findings from the fact files alone: run it twice, get the same answer, and every finding can be restated to a human.
 - **Enforced, not merely available.** `mneme check` returns a non-zero exit code. Guardrails that depend on the agent remembering to look things up are not guardrails.
 - **No daemon, no database you have to run yourself.** The only stateful piece is Dolt, and mneme manages it.
 - **No dependencies.** One CLI, Node built-ins only, so it works in locked-down environments.
