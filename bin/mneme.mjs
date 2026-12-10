@@ -58,6 +58,8 @@ const MNEME_COMMANDS = new Set([
   "review",
   "check",
   "audit",
+  "hook",
+  "setup",
   "auto",
   "server",
   "up",
@@ -131,6 +133,16 @@ switch (command) {
     await audit(args.slice(1));
     break;
   }
+  case "hook": {
+    const { hookCommand } = await import("../src/commands/hook.mjs");
+    process.exitCode = await hookCommand(args.slice(1));
+    break;
+  }
+  case "setup": {
+    const { setupCommand } = await import("../src/commands/setup.mjs");
+    process.exitCode = await setupCommand(args.slice(1));
+    break;
+  }
   case "auto": {
     const { auto } = await import("../src/commands/auto.mjs");
     await auto(args.slice(1));
@@ -181,6 +193,11 @@ Usage:
   mneme facts --why <id>        Show provenance, rationale, rejected alternatives
   mneme check "<decision>"      Detect conflicts with existing facts (exit 2 = conflict)
   mneme audit                   Which facts can actually stop a re-litigation
+  mneme setup [harness] [--write]
+                                Wire the guardrail into pi / opencode / claude /
+                                codex / dsh (default: dry run, prints the plan)
+  mneme hook session-start      Ledger digest for the first message of a session
+  mneme hook pre-tool           Read a harness payload on stdin; exit 2 = block
   mneme propose --file=... --content=... --reason=...
                                 Propose a new fact (pending human review)
   mneme propose --file=... --from=<file> --action=replace

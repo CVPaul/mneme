@@ -1,5 +1,40 @@
 # Changelog
 
+## v0.4.0 — Every harness, not just OpenCode
+
+The guardrail only worked inside OpenCode: a plugin, an event, a tool. That made
+"mneme works" mean "mneme works if you already chose OpenCode", which is the
+wrong restriction for a project whose whole point is that the *ledger* is a file.
+
+The integration is now two channels that do not care which harness you use:
+
+- **context** — `mneme setup` writes a budgeted digest of the ledger into
+  `AGENTS.md` between markers. Pi, OpenCode, Claude Code, Codex and DSH all load
+  that file, so this channel works on all five, and on harnesses that do not
+  exist yet.
+- **gate** — `mneme hook pre-tool` reads whatever JSON the harness sends, finds
+  the proposal in it, and exits `2` when it re-litigates a decision. Shims:
+  `mneme setup pi|opencode|claude --write`. Codex and DSH have no pre-tool event
+  in their current builds, so they get context only — stated in the table rather
+  than papered over.
+
+The hook is deliberately tolerant: it looks for the proposal under known keys
+(`command`, `content`, `new_string`, `code`, …), falls back to walking the
+object, and **allows** when it finds nothing. A guard that blocks on an
+unrecognised schema breaks the first harness whose format it has never seen.
+
+Two matching bugs surfaced while building it:
+
+- **A BOM on stdin was fatal.** `JSON.parse` threw, the hook fell back to
+  treating the raw envelope as the proposal, and `{"tool_name":"Bash", …}`
+  blocked `npm run build` because the envelope contains the word "Bash".
+- **Naming a technology was enough to block.** The proper-noun floor treated
+  "not JSON at all" as re-proposing a JSON metadata block. Naming a technology
+  is now a hint; a conflict needs the option's surrounding words too
+  (`sharedCount >= 2`, or an option that *is* the name).
+
+`test/hook.test.mjs` and `test/setup.test.mjs` cover both: 33 tests total.
+
 ## v0.3.1 — Migrating a ledger that predates decisions
 
 Published to npm as `@xqli02/mneme@0.3.1` (39 files, 58.9 kB). Verified by

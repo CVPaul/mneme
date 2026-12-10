@@ -115,6 +115,42 @@ npm install -g @xqli02/mneme
 
 mneme has **zero npm dependencies** — everything above is Node built-ins plus those external tools.
 
+## Works with your harness
+
+mneme is not an OpenCode add-on. It is a CLI plus two files, and every agent harness can be given both through two channels:
+
+- **context** — a budgeted digest of the ledger, written into `AGENTS.md` between `<!-- mneme:begin -->` markers. Every harness below loads `AGENTS.md`, so this channel always works.
+- **gate** — a hook that runs `mneme hook pre-tool` before a tool call, for harnesses that expose such an event.
+
+```bash
+mneme setup pi --write        # .pi/extensions/mneme.ts      + digest
+mneme setup opencode --write  # .opencode/plugin/mneme.ts    + digest
+mneme setup claude --write    # .claude/settings.json hooks  + digest
+mneme setup codex --write     # digest only (no pre-tool hook)
+mneme setup dsh --write       # digest only (no pre-tool hook)
+mneme setup                   # dry run: print the plan, write nothing
+```
+
+| Harness | Context | Gate | Verified here |
+|---|---|---|---|
+| [pi](https://pi.dev) | `AGENTS.md` at startup | `pi.on("tool_call")` → `{ block: true }` | API read from Pi's extension docs |
+| [OpenCode](https://opencode.ai) | `AGENTS.md` + plugin tools | `mneme_check` tool, `tool.execute.before` | shipped before v0.4.0 |
+| [Claude Code](https://claude.com/code) | `AGENTS.md` | `PreToolUse` hook, exit `2` | hook shape from Claude Code docs, **not** run here |
+| [Codex](https://github.com/openai/codex) | `AGENTS.md` | none (no pre-tool hook) | context only |
+| [DSH](https://github.com/deepseek-ai) | `AGENTS.md` injected at session start | none in this build (no MCP client) | loader confirmed in `dsh-agent-instructions` |
+
+The two channels are deliberately separate: a harness with no hook still gets the decisions in front of the model, and a harness with a hook can also *refuse*. Both reuse the same binary, so there is no second protocol to keep in sync.
+
+Everything the harness needs is one command:
+
+```bash
+mneme hook session-start   # digest for the first message
+mneme hook pre-tool        # JSON on stdin → exit 2 = block, message on stderr
+mneme hook pre-tool --json # { decision, reason, fact, score }
+```
+
+The hook does not require a known payload shape. It looks for the proposal under `command`, `content`, `new_string`, `code`, `args` and friends, walks the rest of the object if it finds none, and **allows** when nothing looks like a proposal — a hook that blocks on an unrecognised schema would break the first harness whose format it had not seen.
+
 ## Quick start
 
 ```bash
@@ -177,6 +213,8 @@ mneme auto --headless "..."  # non-interactive run
 | `mneme audit` | Which facts can actually stop a re-litigation (exit 1 = some cannot) |
 | `mneme propose` / `mneme review` | Fact proposal and human approval |
 | `mneme propose --from=<file> --action=replace` | Rewrite a facts file through the same gate |
+| `mneme setup [harness] [--write]` | Wire the digest and, where possible, the gate into pi / opencode / claude / codex / dsh |
+| `mneme hook session-start` / `pre-tool` | The harness-facing contract: digest on stdout, exit 2 blocks |
 | `mneme ready` / `list` / `show` | Task queries |
 | `mneme create` / `update` / `close` / `dep` | Task mutations |
 | `mneme up` / `down` / `ps` / `restart [dolt\|opencode\|all]` | Manage background servers |

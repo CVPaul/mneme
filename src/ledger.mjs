@@ -357,12 +357,12 @@ export function scoreFact(proposalTokens, fact) {
       }
       if (named) {
         // Naming the technology is decisive when the option is essentially the
-        // name ("SQLite"), when the rest of the option comes along too ("Redis
-        // lock around the claim path"), or when the proposal is about the same
-        // subject ("a YAML parser for fact metadata"). A technology mentioned
-        // while doing something else ("cache exchange rates in Redis") is not
-        // a re-litigation, so it only earns a hint.
-        const decisive = sharedCount >= 2 || optionTokens.size <= 2 || sharesContext;
+        // name ("SQLite"), or when the rest of the option comes along too
+        // ("Redis lock around the claim path"). Naming it alone is not: "not
+        // JSON at all" mentions JSON without proposing a JSON metadata block,
+        // so it earns a hint, not a block. The fact's own vocabulary being
+        // related (sharesContext) does not make the proposal a re-litigation.
+        const decisive = sharedCount >= 2 || optionTokens.size <= 2;
         score = Math.max(score, decisive ? 0.45 : 0.25);
       }
     } else if (!sharesContext) {
