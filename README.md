@@ -1,10 +1,18 @@
 # mneme
 
-**The decision ledger for AI coding agents.**
+**The decision ledger for AI coding agents — a guardrail, not a memory layer.**
 
-AI coding agents don't only forget — they re-litigate. A new session re-derives decisions that were settled months ago, re-proposes approaches the team already ruled out, and argues for them with the same confidence as the first time. A bigger context window does not fix this: the reason you rejected SQLite in March is not in the repository, not in git history, and not in the window. It was never written down anywhere an agent would read.
+AI coding agents don't only forget — they re-litigate. A new session re-derives decisions that were settled months ago, re-proposes approaches the team already ruled out, and argues for them with the same confidence as the first time. mneme gives an agent — or a group of agents on the same repo — one durable, human-approved record of **what was decided, why, and what was rejected**, and returns exit code `2` when a rejected option is proposed again.
 
-mneme fixes that. It gives an agent — or a group of agents working on the same repo — one durable, human-approved record of **what was decided, why, and what was rejected**, and checks new proposals against it before they turn into wasted work.
+### A bigger context window does not fix this
+
+Three reasons, in order of how hard they are to work around.
+
+1. **A window cannot contain a record nobody wrote.** A billion tokens of code, chat and git history still does not say "we rejected SQLite in March: single-writer lock, four app processes". Context became cheap; the decision was never written down at any price.
+2. **Being shown a rule is not being bound by it.** A context window is data the model may follow. It has no exit code. In the session that built mneme, the ledger sat in the agent's context for hours and `mneme check` was called on purpose zero times; the commit hook caught the same agent within minutes.
+3. **A window is a pile, not a hierarchy.** The stale README, the abandoned plan, the wrong comment and the real decision all weigh the same. mneme's priority chain — facts, then this file, then task state, then instructions, then the agent's own reasoning — is the ranking a window does not have, and the longer the window the more contradictions it holds.
+
+So: if your problem is *recall*, a large context window is the better answer and mneme is not competing for it. If your problem is that settled decisions get re-opened, the window does not help, because what was missing was never tokens.
 
 ```
 ┌──────────────────────────────────────────────┐
@@ -322,6 +330,7 @@ Check that `.opencode/plugins/mneme.ts` and `opencode.json` were scaffolded, and
 ## What mneme is not
 
 - Not a model or an agent — it wraps [OpenCode](https://opencode.ai) + [oh-my-opencode](https://github.com/nickarora/oh-my-opencode)
+- Not a memory layer — if the problem is recall, a large context window is the better answer, and mneme does not compete with it
 - Not a context compressor — mneme never touches your conversation stream; it keeps decisions outside it
 - Not a vector store or a RAG pipeline
 - Not a framework — there is no SDK to adopt, only a CLI and a directory layout

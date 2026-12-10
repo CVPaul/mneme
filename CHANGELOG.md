@@ -1,5 +1,23 @@
 # Changelog
 
+## v0.5.5 — A guardrail, not a memory layer
+
+The README sold recall, and recall is the one thing a very large context window
+now does better. Whether mneme is a memory layer or a control mechanism is not a
+wording preference: a memory can be read and ignored, which is exactly what
+happened in the session that built 0.5.4 — the ledger sat in the agent's context
+for hours and `check` was called on purpose zero times.
+
+The intro now states the three reasons a larger window does not replace a ledger:
+a window cannot contain a record nobody wrote, being shown a rule is not being
+bound by it (a window has no exit code), and a window is a pile rather than a
+hierarchy. It also says plainly that for recall, the window is the better answer
+and mneme does not compete for it.
+
+`package.json` drops the `memory` and `context-management` keywords and gains
+`guardrail`, `decision-log`, `compliance`, `agent-safety`, `pre-commit` — so it
+is filed where it belongs instead of next to vector stores.
+
 ## v0.5.4 — The guard that does not need to be remembered
 
 Running `mneme check` five times in one session returned `0` every time, including
