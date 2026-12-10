@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.5.3 — A face, and the colour to render it
+
+`docs/demo.gif` is now the first thing in the README: `mneme demo` typed out one
+line at a time, with the refusals in red. `docs/make-demo-gif.py` regenerates it
+by running the real command and keeping its real ANSI colours — nothing in that
+image was arranged by hand.
+
+Producing it found a genuine bug. `FORCE_COLOR=1` did not force anything:
+colour was gated on `process.stdout.isTTY` and `FORCE_COLOR` could only switch it
+off. So the same command looked different in a terminal and in the log someone
+was trying to read, and every capture tool had to lie. `FORCE_COLOR` now means
+what the convention says (force colour through a pipe), `0`/`false` disables it,
+and `NO_COLOR` is honoured.
+
 ## v0.5.2 — A command on PATH is not an installed tool
 
 0.5.1 said "npm could not install the bd binary" and then reported `Tasks ready`

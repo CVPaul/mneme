@@ -30,6 +30,8 @@ Three rules keep the layers honest:
 
 ## See it refuse something, in sixty seconds
 
+![mneme demo — three decisions, two refusals](docs/demo.gif)
+
 ```bash
 npx @xqli02/mneme demo
 ```
@@ -263,7 +265,8 @@ mneme auto --headless "..."  # non-interactive run
 | `MNEME_DOLT_PORT` | `3307` | Port for the shared Dolt server |
 | `MNEME_DOLT_DATA_DIR` | `~/.dolt/databases` | Where Dolt databases live |
 | `MNEME_OPENCODE_PORT` | `4097` | Port for `opencode serve` |
-| `FORCE_COLOR` | — | Set to `0` to disable ANSI colors |
+| `FORCE_COLOR` | — | `1` forces ANSI colors even when stdout is a pipe (CI logs, recordings); `0` disables them |
+| `NO_COLOR` | — | Any value disables ANSI colors |
 
 ## Project layout after init
 

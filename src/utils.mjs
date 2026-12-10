@@ -28,8 +28,15 @@ export {
 
 // ── Colors ──────────────────────────────────────────────────────────────────
 
+// FORCE_COLOR means "colour even when stdout is a pipe", which is what CI logs,
+// asciinema captures and screenshot tools need. Setting it to 0, or NO_COLOR to
+// anything, turns colour off. Without this the same command looks different in a
+// terminal and in the log somebody is trying to read.
+const forced = process.env.FORCE_COLOR;
 const isColorSupported =
-  process.env.FORCE_COLOR !== "0" && Boolean(process.stdout.isTTY);
+  forced === undefined
+    ? Boolean(process.stdout.isTTY) && !process.env.NO_COLOR
+    : forced !== "0" && forced !== "false";
 
 const c = (code) => (isColorSupported ? `\x1b[${code}m` : "");
 
