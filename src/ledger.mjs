@@ -235,6 +235,11 @@ function stem(token) {
   if (t.length > 5 && t.endsWith("ing")) t = t.slice(0, -3);
   else if (t.length > 5 && t.endsWith("ed")) t = t.slice(0, -2);
 
+  // A doubled final consonant is what the suffix was hiding: "committing" →
+  // "committ" → "commit", so "commit the .env" meets "committing `.env`".
+  // Without this, the -ing and base forms of every doubled verb never meet.
+  if (t.length > 3 && /([bcdfglmnprstz])\1$/.test(t)) t = t.slice(0, -1);
+
   // The trailing-e strip is what makes "coding" and "code" meet at "cod".
   if (t.length > 3 && t.endsWith("e")) t = t.slice(0, -1);
 

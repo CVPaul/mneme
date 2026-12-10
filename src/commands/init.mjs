@@ -223,20 +223,39 @@ function checkBd({ auto }) {
   }
 
   reportMissing("bd (beads)", [
-    "npm install -g @beads/bd",
-    "or: https://github.com/steveyegge/beads",
+    "npm install -g @beads/bd   (postinstall downloads the binary from GitHub)",
+    "or: https://github.com/gastownhall/beads/releases",
   ]);
 
   if (!auto) return false;
 
   if (hasCommand("npm")) {
-    const code = runLiveTool("npm", ["install", "-g", "@beads/bd"], {
-      timeout: 300_000,
-    });
-    if (code === 0 && hasCommand("bd")) {
+    // `@beads/bd` is a wrapper: its postinstall fetches a platform binary from
+    // GitHub releases. When that request fails, npm fails the whole install and
+    // leaves nothing behind, so "install failed" is all the user sees. Capture
+    // the output and name the URL that could not be reached — that is the one
+    // piece of information they need to work around it.
+    const res = execTool("npm", ["install", "-g", "@beads/bd"], { timeout: 300_000 });
+    if (res.ok && hasCommand("bd")) {
       log.ok("bd installed via npm");
       return true;
     }
+
+    const output = `${res.stderr}\n${res.stdout}`;
+    const detail = output
+      .split("\n")
+      .map((line) => line.trim())
+      .find((line) =>
+        /Downloading from|Error installing|socket disconnected|ETIMEDOUT|EAI_AGAIN|ECONNREFUSED|getaddrinfo|40[34]\b/i.test(
+          line,
+        ),
+      );
+
+    log.fail("npm could not install the bd binary");
+    if (detail) log.info(`  ${detail.replace(/^npm error\s*/, "")}`);
+    log.info("  the postinstall downloads a GitHub release asset; it needs github.com");
+    log.info("  the ledger does not: check, audit, propose, review all run on files");
+    log.info("  ledger-only install: mneme init --skip-tasks");
   }
 
   if (IS_MACOS && hasCommand("brew")) {
@@ -359,6 +378,10 @@ function installOpencodePlugins() {
 
 export async function init(args = []) {
   const auto = args.includes("--yes") || args.includes("-y");
+  // Ledger-only is a legitimate configuration, not a broken one: check, audit,
+  // propose and review all run on plain files. Saying that out loud matters when
+  // the task layer cannot be installed (it needs a GitHub download).
+  const skipTasks = args.includes("--skip-tasks");
   const positional = args.filter((a) => !a.startsWith("-"));
   const locale =
     positional.length > 0 && SUPPORTED_LOCALES.has(positional[0])
@@ -380,8 +403,14 @@ ${color.bold("mneme init")} — Three-layer memory architecture for AI agents${l
     return;
   }
   checkOpencode({ auto });
-  const doltOk = checkDolt({ auto });
-  const bdOk = checkBd({ auto });
+  let doltOk = false;
+  let bdOk = false;
+  if (skipTasks) {
+    log.info("  --skip-tasks: not installing dolt or bd; the ledger works without them");
+  } else {
+    doltOk = checkDolt({ auto });
+    bdOk = checkBd({ auto });
+  }
 
   // Step 2: Git init
   log.step(2, 5, "Initialize git");
@@ -400,6 +429,8 @@ ${color.bold("mneme init")} — Three-layer memory architecture for AI agents${l
   log.step(5, 5, "Initialize beads");
   if (doltOk && bdOk) {
     if (await ensureDoltServer()) initBeads();
+  } else if (skipTasks) {
+    log.info("Skipping beads init (ledger-only install)");
   } else {
     log.warn("Skipping beads init (dolt or bd not installed)");
     const missing = [!doltOk && "dolt", !bdOk && "bd"].filter(Boolean).join(" and ");
@@ -418,7 +449,11 @@ ${color.bold("mneme init")} — Three-layer memory architecture for AI agents${l
   }
 
   // Done — say what actually works, not just that the command finished.
-  const taskLayer = doltOk && bdOk ? color.green("ready") : color.yellow("unavailable (dolt/bd missing)");
+  const taskLayer = skipTasks
+    ? color.dim("skipped (--skip-tasks)")
+    : doltOk && bdOk
+      ? color.green("ready")
+      : color.yellow("unavailable (dolt/bd missing)");
   console.log(`
 ${color.bold("===============================")}
   ${color.green("mneme init complete")}
@@ -434,7 +469,6 @@ ${color.bold("See it work:")}
 
 ${color.bold("Next steps:")}
   mneme                          # Start coding with AI agent
-  mneme ready                    # Check available tasks
-  mneme doctor                   # Verify everything is healthy
+${doltOk && bdOk ? "  mneme ready                    # Check available tasks\n" : ""}  mneme doctor                   # Verify everything is healthy
 `);
 }

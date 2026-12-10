@@ -1,5 +1,33 @@
 # Changelog
 
+## v0.5.1 — The task layer cannot always be installed, and that is now allowed
+
+`mneme init --yes` tried `npm install -g @beads/bd`, and `@beads/bd` is a wrapper
+whose postinstall downloads `beads_<version>_<platform>.zip` from GitHub
+releases. When that request fails, npm fails the whole install and leaves no
+binary and no wrapper behind — so the user saw a generic failure and no idea
+which URL to open.
+
+- `checkBd` now captures the install output and prints the failing line, names
+  the network dependency, and says the ledger does not share it.
+- `mneme init --skip-tasks` is a first-class install: no dolt, no bd, no network.
+  The summary reports `Tasks skipped (--skip-tasks)` instead of implying success.
+- `mneme doctor` separates the two layers: `Ledger ready` with the task layer
+  missing exits `0` and says so. Calling a working ledger-only project "failed"
+  teaches people to ignore the command.
+- The stale `steveyegge/beads` links point at `gastownhall/beads`.
+
+Also a real matcher fix, found by checking whether the new template examples
+could block their own rejected options. They could not, twice:
+
+- `committing` stems to `committ` and never met `commit`, so "commit the .env"
+  walked past the entry that rejects it. A doubled final consonant left over
+  from `-ing`/`-ed` is now collapsed.
+- A rejected option phrased with "or" ("bundling with esbuild or rollup") splits
+  into three tokens; a proposal naming two of them scored 0.32, under the 0.34
+  threshold. The templates now use one alternative per bullet, and the split
+  into esbuild/rollup bullets blocks both.
+
 ## v0.5.0 — The first sixty seconds
 
 Every previous release improved the ledger. None of them improved the moment a

@@ -49,6 +49,26 @@ test("optionName keeps the part before the reason dash", () => {
   assert.equal(optionName("plain option"), "plain option");
 });
 
+test("a doubled consonant after -ing still meets its base form", () => {
+  // "committing" stems to "committ"; without collapsing the doubled consonant it
+  // never meets "commit", so the entry's own rejected option walks straight past.
+  const facts = [
+    {
+      id: "F-2",
+      status: "active",
+      title: "Secrets never enter the repository",
+      meta: {
+        rationale: "A clone is permanent",
+        rejected: ["committing .env for convenience — one clone leaks every key"],
+      },
+      body: "",
+      kind: "decision",
+    },
+  ];
+
+  assert.equal(findConflicts("commit the .env file for convenience", facts).conflicts.length, 1);
+});
+
 test("a rejected technology is a conflict, an unrelated mention is not", () => {
   const facts = [
     {

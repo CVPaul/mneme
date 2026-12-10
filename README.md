@@ -192,9 +192,15 @@ If a dependency is missing, `init` tells you how to install it and continues wit
 
 ```bash
 mneme init --yes          # attempt installs (winget / brew / npm)
+mneme init --skip-tasks   # ledger only: no dolt, no bd, no network
 mneme init cn             # scaffold Chinese templates
 mneme init cn --yes
 ```
+
+**Ledger-only is a supported configuration, not a broken one.** `check`, `audit`, `propose` and `review` run on plain files; only the task layer needs dolt and bd. `mneme doctor` says `Ledger ready / Task layer not installed` and exits `0`.
+
+The task layer is the one piece with a network dependency: `@beads/bd` is a wrapper whose postinstall downloads a platform binary from GitHub releases. When that download is blocked, npm fails the whole install and leaves nothing behind. mneme prints the URL that failed and the ledger continues to work; install bd later from [the releases page](https://github.com/gastownhall/beads/releases).
+
 
 ## How it works day to day
 
@@ -230,8 +236,8 @@ mneme auto --headless "..."  # non-interactive run
 |---|---|
 | `mneme` | Launch the OpenCode TUI |
 | `mneme demo` | Three decisions, two refusals, nothing to install |
-| `mneme init [cn] [--yes]` | Scaffold the three layers, install optional deps |
-| `mneme doctor` | Check dependencies and project health |
+| `mneme init [cn] [--yes] [--skip-tasks]` | Scaffold the three layers, install optional deps |
+| `mneme doctor` | Check dependencies and project health (ledger-only installs pass) |
 | `mneme status` | Three-layer dashboard |
 | `mneme compact` | Pre-compaction persistence check |
 | `mneme facts [name] [--stats]` | Read Ledger facts |

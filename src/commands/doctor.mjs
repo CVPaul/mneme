@@ -72,19 +72,21 @@ async function checkDoltServer() {
 /**
  * Check project structure.
  */
-function checkStructure() {
+function checkStructure({ requireTasks = true } = {}) {
   const checks = [
-    [".git/", "git repository"],
-    [".ledger/facts/", "Ledger facts directory"],
-    [".opencode/prompt.md", "OpenCode session prompt"],
-    ["AGENTS.md", "Agent behavior rules"],
-    [".beads/", "Beads data directory"],
+    [".git/", "git repository", false],
+    [".ledger/facts/", "Ledger facts directory", false],
+    [".opencode/prompt.md", "OpenCode session prompt", false],
+    ["AGENTS.md", "Agent behavior rules", false],
+    [".beads/", "Beads data directory", true],
   ];
 
   let allOk = true;
-  for (const [path, label] of checks) {
+  for (const [path, label, taskOnly] of checks) {
     if (existsSync(path)) {
       log.ok(label);
+    } else if (taskOnly && !requireTasks) {
+      log.info(`${label} ${color.dim(`(${path} not found — ledger-only)`)}`);
     } else {
       log.warn(`${label} ${color.dim(`(${path} not found)`)}`);
       allOk = false;
@@ -114,16 +116,30 @@ export async function doctor() {
     hint: "install dolt: https://docs.dolthub.com/introduction/installation",
   });
   const bdOk = checkCmd("bd", ["version"], {
-    hint: "install beads: https://github.com/steveyegge/beads",
+    hint: "install beads: https://github.com/gastownhall/beads/releases",
   });
   const serverOk = await checkDoltServer();
 
   console.log(`\n${color.bold("Project structure:")}`);
-  const structOk = checkStructure();
+  const structOk = checkStructure({ requireTasks: doltOk && bdOk });
 
   console.log();
-  if (gitOk && opencodeOk && doltOk && bdOk && serverOk && structOk) {
+
+  // The ledger needs git and .ledger/ and nothing else. The task layer needs
+  // dolt and bd, which are one download away and sometimes blocked. Calling a
+  // ledger-only install "failed" teaches people to ignore this command.
+  const ledgerOk = gitOk && structOk;
+  const tasksOk = doltOk && bdOk && serverOk;
+
+  if (ledgerOk && tasksOk) {
     log.ok(color.bold("All checks passed"));
+    return;
+  }
+
+  if (ledgerOk) {
+    log.ok(color.bold("Ledger ready") + color.dim(" — facts, check, audit, propose all work"));
+    log.warn("Task layer not installed — ledger-only mode");
+    log.info(`  ${color.dim("tasks need dolt and bd: https://github.com/gastownhall/beads/releases")}`);
     return;
   }
 
