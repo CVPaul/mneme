@@ -64,6 +64,7 @@ The two misses are documented rather than tuned away:
 Run it yourself — it is also a regression gate (exit `1` on any miss or false positive):
 
 ```bash
+npm test               # unit + CLI surface (node:test, no dependencies)
 npm run bench          # table + summary
 npm run bench -- --verbose   # scores and the matched text
 ```

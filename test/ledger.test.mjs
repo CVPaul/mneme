@@ -1,0 +1,105 @@
+/**
+ * Unit tests for the matching layer.
+ *
+ * These cover the behaviour that broke twice during development: stemming,
+ * option extraction, and the asymmetry between "mentions the option" and
+ * "is about the option".
+ */
+
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { tokenize, coverage, optionName, findConflicts } from "../src/ledger.mjs";
+
+test("tokenize collapses inflections onto one token", () => {
+  const same = (a, b) => {
+    const ta = [...tokenize(a)];
+    const tb = [...tokenize(b)];
+    assert.deepEqual(ta, tb, `${a} vs ${b}`);
+  };
+
+  same("coding", "code");
+  same("claims", "claim");
+  same("cached", "cache");
+  same("SQLite", "sqlite");
+  same("strings", "string");
+});
+
+test("tokenize keeps CJK as bigrams", () => {
+  const tokens = tokenize("浮点数");
+  assert.ok(tokens.has("浮点"));
+  assert.ok(tokens.has("点数"));
+  assert.equal(tokens.has("浮"), false);
+});
+
+test("tokenize drops stop words but keeps technology names", () => {
+  const tokens = tokenize("use the SQLite for storage");
+  assert.deepEqual([...tokens], [...tokenize("sqlite storage")]);
+});
+
+test("coverage is asymmetric", () => {
+  const small = tokenize("sqlite");
+  const big = tokenize("sqlite is a single writer lock with busy errors");
+  assert.equal(coverage(small, big), 1);
+  assert.ok(coverage(big, small) < 0.5);
+});
+
+test("optionName keeps the part before the reason dash", () => {
+  assert.equal(optionName("SQLite — single-writer lock"), "SQLite");
+  assert.equal(optionName("Redis lock around the claim path - a second system"), "Redis lock around the claim path");
+  assert.equal(optionName("plain option"), "plain option");
+});
+
+test("a rejected technology is a conflict, an unrelated mention is not", () => {
+  const facts = [
+    {
+      id: "F-1",
+      status: "active",
+      title: "Task claiming uses PostgreSQL advisory locks",
+      meta: {
+        rationale: "Row locks serialize claims without an external queue",
+        rejected: ["SQLite — single-writer lock", "Redis lock around the claim path — a second system"],
+      },
+      body: "Row locks are enough.",
+      kind: "decision",
+    },
+  ];
+
+  const hit = findConflicts("switch task claiming to SQLite", facts);
+  assert.equal(hit.conflicts.length, 1);
+  assert.equal(hit.conflicts[0].fact.id, "F-1");
+
+  assert.equal(findConflicts("cache exchange rates in Redis", facts).conflicts.length, 0);
+});
+
+test("rationale and body matches are hints, never conflicts", () => {
+  const facts = [
+    {
+      id: "F-2",
+      status: "active",
+      title: "Read the ledger at session start",
+      meta: {
+        rationale: "Facts are read at every session start, so their size is a permanent tax",
+        rejected: [],
+      },
+      body: "Read Ledger facts before writing code.",
+      kind: "decision",
+    },
+  ];
+
+  const result = findConflicts("read the ledger facts at session start", facts);
+  assert.equal(result.conflicts.length, 0);
+});
+
+test("an entry that is not a decision is skipped by status", () => {
+  const facts = [
+    {
+      id: "F-3",
+      status: "superseded",
+      title: "Task claiming uses SQLite",
+      meta: { rejected: ["PostgreSQL — another service to run"] },
+      body: "",
+      kind: "decision",
+    },
+  ];
+  assert.equal(findConflicts("use PostgreSQL for claiming", facts).conflicts.length, 0);
+});

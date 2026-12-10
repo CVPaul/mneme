@@ -226,17 +226,18 @@ const CJK_STOP = new Set([
  * and lock/locked without pulling in a stemmer dependency.
  */
 function stem(token) {
-  if (token.length <= 4) return token;
   let t = token;
-  if (t.endsWith("ing") && t.length > 6) t = t.slice(0, -3);
-  else if (t.endsWith("ed") && t.length > 5) t = t.slice(0, -2);
-  else if (t.endsWith("es") && t.length > 5) t = t.slice(0, -2);
-  else if (t.endsWith("s") && !t.endsWith("ss") && t.length > 4) t = t.slice(0, -1);
 
-  // "coding" and "code" must land on the same token, and the trailing-e strip
-  // is what makes that work. "use" is a stop word, so the extra collision this
-  // creates stays inside the matcher.
-  if (t.endsWith("e") && t.length > 3) t = t.slice(0, -1);
+  // Plural before the verb suffixes, so "strings" and "string" land together
+  // instead of "strings" → "string" while "string" → "str".
+  if (t.length > 4 && t.endsWith("s") && !t.endsWith("ss")) t = t.slice(0, -1);
+
+  if (t.length > 5 && t.endsWith("ing")) t = t.slice(0, -3);
+  else if (t.length > 5 && t.endsWith("ed")) t = t.slice(0, -2);
+
+  // The trailing-e strip is what makes "coding" and "code" meet at "cod".
+  if (t.length > 3 && t.endsWith("e")) t = t.slice(0, -1);
+
   return t;
 }
 

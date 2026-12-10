@@ -22,6 +22,7 @@
   "author": "CVPaul",
   "license": "MIT",
   "scripts": {
+    "test": "node --test \"test/*.test.mjs\"",
     "bench": "node bench/run.mjs"
   },
   "repository": {

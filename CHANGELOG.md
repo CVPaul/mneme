@@ -38,9 +38,18 @@ makes `mneme check` inert exactly where it matters most: on the project's own fa
   `pitfalls` were numbered lists that forbade things and never recorded what was
   ruled out. All 11 sections are now decision entries with ids, rationale and
   rejected alternatives; `mneme audit` reports 18/18 enforceable on this repo.
-- **`stem()` handles trailing `e`** — `coding` and `code` landed on different
-  tokens, so a rejection written as `code-first workflow` could not match the
-  proposal that re-proposed it.
+- **`stem()` collapses inflections properly** — `coding` landed on `coding` (its
+  length kept it out of the `-ing` branch) while `code` stayed `code`, so a
+  rejection written as `code-first workflow` could not match the proposal that
+  re-proposed it. Plurals are stripped before verb endings now, and the trailing
+  `e` strip happens at every length, so `coding`/`code` meet at `cod` and
+  `strings`/`string` at `str`.
+- **`npm test`** — 17 cases over `node:test`, no dependencies: the matching rules
+  (stemming, CJK bigrams, option extraction, rejected-vs-rationale tiers) and the
+  CLI surface, which spawns the real binary against throwaway projects and asserts
+  exit codes, `--json` shape, and that a proposal is not written before review.
+  The unit tests immediately caught a `stem()` bug that the README had already
+  claimed fixed.
 - **Guidance on phrasing rejections** — the `--rejected` option must be written the
   way the next agent would *propose* it, not the way you explain it afterwards.
   `check` matches the text before the dash against real proposals.
