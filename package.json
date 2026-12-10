@@ -1,6 +1,6 @@
 {
   "name": "@xqli02/mneme",
-  "version": "0.5.1",
+  "version": "0.5.2",
   "description": "The decision ledger for AI coding agents (Ledger + Beads + OpenCode)",
   "type": "module",
   "bin": {

@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.5.2 — A command on PATH is not an installed tool
+
+0.5.1 said "npm could not install the bd binary" and then reported `Tasks ready`
+in the same run. A failed `npm install -g @beads/bd` leaves `bd`, `bd.cmd` and
+`bd.ps1` in the global bin directory, pointing at a package that was never
+created; `hasCommand` sees the shim and believes it.
+
+- `checkDolt` and `checkBd` run the tool (`dolt version`, `bd version`) instead
+  of trusting its existence, and call out a leftover shim by name with the fix
+  (`npm uninstall -g @beads/bd`).
+- The final summary requires `bd init` to have actually succeeded, so
+  `Tasks ready` can no longer be printed by an install that never initialised.
+- When it cannot be installed, the summary reads `unavailable — ledger-only`.
+
 ## v0.5.1 — The task layer cannot always be installed, and that is now allowed
 
 `mneme init --yes` tried `npm install -g @beads/bd`, and `@beads/bd` is a wrapper

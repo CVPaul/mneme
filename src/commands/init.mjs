@@ -182,10 +182,23 @@ function checkOpencode({ auto }) {
   return false;
 }
 
+/**
+ * A command on PATH is not an installed tool. A failed npm install can leave a
+ * shim in the global bin directory that points at a package that was never
+ * created, and `hasCommand` is happy to report it. Run it instead.
+ */
+function runs(cmd, args = ["version"]) {
+  return execTool(cmd, args, { timeout: 20_000 }).ok;
+}
+
 function checkDolt({ auto }) {
-  if (hasCommand("dolt")) {
+  if (hasCommand("dolt") && runs("dolt", ["version"])) {
     log.ok(`dolt ${color.dim(versionOf("dolt", ["version"]))}`);
     return true;
+  }
+
+  if (hasCommand("dolt")) {
+    log.warn("dolt is on PATH but does not run — treating it as missing");
   }
 
   reportMissing("dolt", [
@@ -213,13 +226,20 @@ function checkDolt({ auto }) {
     runLiveTool("brew", ["install", "dolt"], { timeout: 300_000 });
   }
 
-  return hasCommand("dolt");
+  return hasCommand("dolt") && runs("dolt", ["version"]);
 }
 
 function checkBd({ auto }) {
-  if (hasCommand("bd")) {
+  if (hasCommand("bd") && runs("bd", ["version"])) {
     log.ok(`bd ${color.dim(versionOf("bd", ["version"]))}`);
     return true;
+  }
+
+  if (hasCommand("bd")) {
+    // The classic case: npm wrote bd/bd.cmd/bd.ps1 into the global bin dir and
+    // then failed the postinstall, so the shim is there and the package is not.
+    log.warn("bd is on PATH but does not run — a leftover shim from a failed install");
+    log.info(`  ${color.dim("remove it, then reinstall: npm uninstall -g @beads/bd")}`);
   }
 
   reportMissing("bd (beads)", [
@@ -236,7 +256,7 @@ function checkBd({ auto }) {
     // the output and name the URL that could not be reached — that is the one
     // piece of information they need to work around it.
     const res = execTool("npm", ["install", "-g", "@beads/bd"], { timeout: 300_000 });
-    if (res.ok && hasCommand("bd")) {
+    if (res.ok && hasCommand("bd") && runs("bd", ["version"])) {
       log.ok("bd installed via npm");
       return true;
     }
@@ -265,7 +285,7 @@ function checkBd({ auto }) {
     }
   }
 
-  return hasCommand("bd");
+  return hasCommand("bd") && runs("bd", ["version"]);
 }
 
 // ── Dolt server + bd init ───────────────────────────────────────────────────
@@ -405,6 +425,7 @@ ${color.bold("mneme init")} — Three-layer memory architecture for AI agents${l
   checkOpencode({ auto });
   let doltOk = false;
   let bdOk = false;
+  let beadsReady = false;
   if (skipTasks) {
     log.info("  --skip-tasks: not installing dolt or bd; the ledger works without them");
   } else {
@@ -428,7 +449,7 @@ ${color.bold("mneme init")} — Three-layer memory architecture for AI agents${l
   // Step 5: Dolt + Beads
   log.step(5, 5, "Initialize beads");
   if (doltOk && bdOk) {
-    if (await ensureDoltServer()) initBeads();
+    if (await ensureDoltServer()) beadsReady = initBeads();
   } else if (skipTasks) {
     log.info("Skipping beads init (ledger-only install)");
   } else {
@@ -451,9 +472,9 @@ ${color.bold("mneme init")} — Three-layer memory architecture for AI agents${l
   // Done — say what actually works, not just that the command finished.
   const taskLayer = skipTasks
     ? color.dim("skipped (--skip-tasks)")
-    : doltOk && bdOk
+    : doltOk && bdOk && beadsReady
       ? color.green("ready")
-      : color.yellow("unavailable (dolt/bd missing)");
+      : color.yellow("unavailable — ledger-only");
   console.log(`
 ${color.bold("===============================")}
   ${color.green("mneme init complete")}
@@ -469,6 +490,6 @@ ${color.bold("See it work:")}
 
 ${color.bold("Next steps:")}
   mneme                          # Start coding with AI agent
-${doltOk && bdOk ? "  mneme ready                    # Check available tasks\n" : ""}  mneme doctor                   # Verify everything is healthy
+${beadsReady ? "  mneme ready                    # Check available tasks\n" : ""}  mneme doctor                   # Verify everything is healthy
 `);
 }
