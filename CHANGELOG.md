@@ -2,6 +2,10 @@
 
 ## v0.3.1 — Migrating a ledger that predates decisions
 
+Published to npm as `@xqli02/mneme@0.3.1` (39 files, 58.9 kB). Verified by
+installing it into an empty project and running the shipped binary: `check`
+exits `2` on a rejected alternative, `audit` exits `0` on an enforceable ledger.
+
 The v0.3.0 schema only helps facts written after v0.3.0. Real ledgers are full of
 numbered lists from before it, with no ids and no rejected alternatives — which
 makes `mneme check` inert exactly where it matters most: on the project's own facts.
