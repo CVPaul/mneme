@@ -27,6 +27,7 @@ import {
   IS_MACOS,
   IS_WINDOWS,
   execTool,
+  execToolToFile,
   hasCommand,
   log,
   color,
@@ -150,6 +151,10 @@ function checkGit({ auto }) {
   ]);
 
   if (!auto) return false;
+  if (!AUTO_INSTALL) {
+    noAutoInstall();
+    return false;
+  }
 
   if (IS_WINDOWS) execTool("winget", ["install", "--id", "Git.Git", "-e", "--accept-package-agreements", "--accept-source-agreements"], { timeout: 300_000 });
   else if (IS_MACOS) runLiveTool("xcode-select", ["--install"]);
@@ -170,7 +175,7 @@ function checkOpencode({ auto }) {
 
   reportMissing("opencode", ["npm install -g opencode-ai"]);
 
-  if (auto && hasCommand("npm")) {
+  if (auto && hasCommand("npm") && AUTO_INSTALL) {
     const code = runLiveTool("npm", ["install", "-g", "opencode-ai"], {
       timeout: 300_000,
     });
@@ -208,8 +213,13 @@ function checkDolt({ auto }) {
   ]);
 
   if (!auto) return false;
+  if (!AUTO_INSTALL) {
+    noAutoInstall();
+    return false;
+  }
 
   if (IS_WINDOWS && hasCommand("winget")) {
+    log.info("  installing dolt via winget — this can take a few minutes");
     execTool(
       "winget",
       [
@@ -248,6 +258,10 @@ function checkBd({ auto }) {
   ]);
 
   if (!auto) return false;
+  if (!AUTO_INSTALL) {
+    noAutoInstall();
+    return false;
+  }
 
   if (hasCommand("npm")) {
     // `@beads/bd` is a wrapper: its postinstall fetches a platform binary from
@@ -255,7 +269,14 @@ function checkBd({ auto }) {
     // leaves nothing behind, so "install failed" is all the user sees. Capture
     // the output and name the URL that could not be reached — that is the one
     // piece of information they need to work around it.
-    const res = execTool("npm", ["install", "-g", "@beads/bd"], { timeout: 300_000 });
+    //
+    // This runs on the very first command a new user types, so it gets a budget
+    // rather than npm's default retry ladder: 274 seconds of silence followed by
+    // a failure is how a first run loses someone. 90 seconds is enough for the
+    // release asset on a slow line, and failing here is survivable — everything
+    // except task tracking runs on plain files.
+    log.info("  installing the task layer — up to 90 seconds, or Ctrl-C and rerun with --skip-tasks");
+    const res = execToolToFile("npm", ["install", "-g", "@beads/bd"], { timeout: 90_000 });
     if (res.ok && hasCommand("bd") && runs("bd", ["version"])) {
       log.ok("bd installed via npm");
       return true;
@@ -271,7 +292,7 @@ function checkBd({ auto }) {
         ),
       );
 
-    log.fail("npm could not install the bd binary");
+    log.info(`  ${color.yellow("[SKIP]")} task layer not installed — the ledger works without it`);
     if (detail) log.info(`  ${detail.replace(/^npm error\s*/, "")}`);
     log.info("  the postinstall downloads a GitHub release asset; it needs github.com");
     log.info("  the ledger does not: check, audit, propose, review all run on files");
@@ -396,12 +417,29 @@ function installOpencodePlugins() {
 
 // ── Main ────────────────────────────────────────────────────────────────────
 
+/**
+ * Whether `init --yes` may install missing tools.
+ *
+ * Off by default, and that is a lesson rather than a preference: the first run of
+ * this command used to call `winget install DoltHub.Dolt` without saying so, spend
+ * four minutes doing it, and then continue as if nothing had happened. Nobody
+ * watching a fresh install should have to guess whether it is working or stuck,
+ * and a system-wide package manager is not something a project scaffolder gets to
+ * drive on its own. `--install-deps` is the opt-in.
+ */
+let AUTO_INSTALL = false;
+
+function noAutoInstall() {
+  log.info(`  ${color.dim("not installing it automatically — rerun with --install-deps to let mneme do that")}`);
+}
+
 export async function init(args = []) {
   const auto = args.includes("--yes") || args.includes("-y");
   // Ledger-only is a legitimate configuration, not a broken one: check, audit,
   // propose and review all run on plain files. Saying that out loud matters when
   // the task layer cannot be installed (it needs a GitHub download).
   const skipTasks = args.includes("--skip-tasks");
+  AUTO_INSTALL = args.includes("--install-deps");
   const positional = args.filter((a) => !a.startsWith("-"));
   const locale =
     positional.length > 0 && SUPPORTED_LOCALES.has(positional[0])

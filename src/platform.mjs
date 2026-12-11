@@ -13,9 +13,9 @@
  */
 
 import { spawn, spawnSync } from "node:child_process";
-import { accessSync, constants } from "node:fs";
+import { accessSync, closeSync, constants, openSync, readFileSync, rmSync } from "node:fs";
 import { connect } from "node:net";
-import { homedir, platform } from "node:os";
+import { homedir, platform, tmpdir } from "node:os";
 import { delimiter, extname, isAbsolute, join, resolve } from "node:path";
 
 // ── Platform facts ──────────────────────────────────────────────────────────
@@ -150,6 +150,52 @@ export function execTool(cmd, args = [], opts = {}) {
     status: res.status,
     stdout: (res.stdout ?? "").toString().trim(),
     stderr: (res.stderr ?? "").toString().trim(),
+    error: res.error,
+  };
+}
+
+/**
+ * Like execTool, but buffers output in a file instead of a pipe.
+ *
+ * spawnSync's `timeout` kills the process it started, not everything that process
+ * started. On Windows, an npm install whose postinstall downloads a binary leaves
+ * a grandchild holding the pipe open, so the call blocks well past its timeout —
+ * 274 seconds for a 90-second budget, which is exactly the first run that loses a
+ * new user. A file descriptor cannot be held open that way: the timeout lands, and
+ * whatever the process managed to write is still readable.
+ */
+export function execToolToFile(cmd, args = [], opts = {}) {
+  const inv = invocationFor(cmd, args);
+  const log = join(tmpdir(), `mneme-${process.pid}-${Date.now()}.log`);
+  const fd = openSync(log, "w");
+  let res;
+  try {
+    res = spawnSync(inv.file, inv.args, {
+      stdio: ["ignore", fd, fd],
+      timeout: opts.timeout ?? 20_000,
+      cwd: opts.cwd,
+      env: opts.env ? { ...process.env, ...opts.env } : process.env,
+      windowsVerbatimArguments: inv.verbatim,
+      windowsHide: true,
+    });
+  } finally {
+    closeSync(fd);
+  }
+
+  let output = "";
+  try {
+    output = readFileSync(log, "utf-8").trim();
+  } catch {
+    /* nothing was written */
+  }
+  rmSync(log, { force: true });
+
+  return {
+    ok: res.status === 0,
+    status: res.status,
+    stdout: output,
+    stderr: output,
+    timedOut: res.error?.code === "ETIMEDOUT",
     error: res.error,
   };
 }

@@ -1,5 +1,36 @@
 # Changelog
 
+## v0.5.9 — The first run is 15 seconds, not 274
+
+Before posting this anywhere, I did the thing a stranger would do: `mneme init` in
+an empty directory on a clean-ish machine. It took **274 seconds** and then printed
+`[FAIL]`.
+
+Two separate causes, both worth naming:
+
+- **`init --yes` was running `winget install DoltHub.Dolt` without saying so.** Four
+  silent minutes on the very first command. Auto-installing is now opt-in
+  (`--install-deps`); the default is to print the command and move on. A project
+  scaffolder should not drive a system package manager on its own initiative.
+- **`spawnSync`'s timeout does not bound an install.** It kills the process it
+  started, but npm's postinstall child kept the pipe open, so the call blocked well
+  past its budget. `execToolToFile` redirects output to a file descriptor instead,
+  which cannot be held open — a 90-second budget now lands at 90 seconds.
+
+The honest version of the old user experience: wait four minutes, see a failure,
+leave. Which also means the ledger's first instruction to a new user was the one
+place it looked broken.
+
+Also: the bd failure now reports `[SKIP]` and says the ledger works without it,
+rather than `[FAIL]` above a list of what still works.
+
+Timing after the fix, empty directory: `init --yes` 15.4s (mostly tool version
+checks), `init --yes --skip-tasks` 10.9s, `npx @xqli02/mneme demo` 1.9s with no
+files left behind.
+
+55 tests, including a regression test that a timed-out command returns near its
+budget rather than when its children finally exit.
+
 ## v0.5.8 — Case law instead of weights
 
 Every refusal now records the words that were actually proposed, in

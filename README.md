@@ -212,7 +212,8 @@ mneme             # launch the agent TUI
 If a dependency is missing, `init` tells you how to install it and continues with the rest of the setup. Add `--yes` to let mneme attempt the install itself:
 
 ```bash
-mneme init --yes          # attempt installs (winget / brew / npm)
+mneme init --yes          # no prompts, but still installs nothing by itself
+mneme init --yes --install-deps   # also let it run winget/brew/npm to fill gaps
 mneme init --skip-tasks   # ledger only: no dolt, no bd, no network
 mneme init cn             # scaffold Chinese templates
 mneme init cn --yes
@@ -257,7 +258,7 @@ mneme auto --headless "..."  # non-interactive run
 |---|---|
 | `mneme` | Launch the OpenCode TUI |
 | `mneme demo` | Three decisions, two refusals, nothing to install |
-| `mneme init [cn] [--yes] [--skip-tasks]` | Scaffold the three layers, install optional deps |
+| `mneme init [cn] [--yes] [--skip-tasks] [--install-deps]` | Scaffold the three layers; only installs missing tools when asked |
 | `mneme doctor` | Check dependencies and project health (ledger-only installs pass) |
 | `mneme status` | Three-layer dashboard |
 | `mneme compact` | Pre-compaction persistence check |

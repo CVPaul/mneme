@@ -15,6 +15,7 @@ export {
   which,
   hasCommand,
   execTool,
+  execToolToFile,
   runTool,
   runLiveTool,
   spawnTool,

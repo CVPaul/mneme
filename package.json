@@ -1,6 +1,6 @@
 {
   "name": "@xqli02/mneme",
-  "version": "0.5.8",
+  "version": "0.5.9",
   "description": "The decision ledger for AI coding agents: record what was rejected, get exit code 2 when it is proposed again (Ledger + Beads + OpenCode)",
   "type": "module",
   "bin": {
