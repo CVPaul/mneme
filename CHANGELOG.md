@@ -1,5 +1,41 @@
 # Changelog
 
+## v0.5.10 — The gate DSH did not have
+
+Asked directly whether I had installed mneme into myself, the honest answer was:
+the digest, yes — it arrives in my instructions every session. The gate, no.
+`setup.mjs` said `gate: null` for DSH, with a note blaming the missing MCP client.
+
+That note was wrong about the cause. DSH has no MCP client, but it has
+`tools/pre-execute` — a waterfall that can return `{ kind: "deny", reason }`
+before a call runs. mneme did not need MCP; it needed a profile plugin.
+
+So `mneme setup dsh --write` now installs one:
+
+- `<DSH_HOME>/plugins/mneme-guard/` — `index.js`, `package.json`, `cordis.patch.yml`
+- registers it in the profile's `dsh.profile.bundles` and links it with
+  `dsh plugin --profile <name> add <dir>`
+- backs up the profile's `package.json` first, because a profile that cannot
+  resolve a bundle is a profile that does not boot
+
+The plugin forwards `{tool, arguments}` to `mneme hook pre-tool --json` and denies
+on exit 2. Three things it refuses to do: gate reads and searches (they cannot
+enact a decision, and spawning on every call would cost more than the gate saves),
+block mneme's own calls (that would make the ledger unreachable), and fail closed
+(no ledger, no answer, allow the call).
+
+Two installer bugs found while installing it into my own harness, both worth
+recording because both were silent:
+
+- `bundles` was patched *before* `dsh plugin add`, and pnpm rewrote `package.json`
+  afterwards, dropping the patch. The dependency landed, the bundle did not, and
+  the gate would have never loaded.
+- The generated plugin package had no `dsh.bundle` field, so DSH printed
+  `declares no dsh.bundle` and skipped it — a skip, not a crash, which is exactly
+  how a gate can look installed and never fire.
+
+60 tests, including five that exercise the plugin's refusals with a fake registry.
+
 ## v0.5.9 — The first run is 15 seconds, not 274
 
 Before posting this anywhere, I did the thing a stranger would do: `mneme init` in

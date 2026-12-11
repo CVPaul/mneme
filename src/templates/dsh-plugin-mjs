@@ -1,0 +1,122 @@
+/**
+ * mneme guard for DSH — blocks a tool call that re-litigates a decided question.
+ *
+ * Installed by `mneme setup dsh --write`. The ledger digest itself arrives through
+ * AGENTS.md, which DSH injects at session start; this plugin only adds the gate,
+ * because `tools/pre-execute` is the one place that can stop a call before it runs.
+ *
+ * Three things this deliberately does not do:
+ *
+ *   - Gate every tool. Reading, searching and fetching cannot enact a decision, and
+ *     spawning a process for each of them would make the gate cost more than it
+ *     saves. Only the tools that write, edit or execute are checked.
+ *   - Break the harness. If mneme is not installed, is too old, or times out, the
+ *     call is allowed. A guardrail that fails closed becomes a reason to uninstall.
+ *   - Block mneme itself. `mneme propose` / `mneme review` are how a decision gets
+ *     changed; blocking them would make the ledger unreachable from inside a
+ *     session.
+ */
+
+import { spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+
+export const name = "mneme-guard";
+export const inject = ["tools"];
+
+/** Tools that can enact a decision. Everything else is allowed without a lookup. */
+const GATED = ["write", "edit", "patch", "apply_patch", "pwsh", "bash", "shell", "terminal"];
+
+const TIMEOUT_MS = 8000;
+
+/**
+ * Resolve a way to run the CLI once, then reuse it.
+ *
+ * On Windows an npm global install is a `.cmd` shim, which spawnSync cannot start
+ * without a shell, so the local file is tried first: a project that has mneme as a
+ * dev dependency is the common case, and it needs no PATH at all.
+ */
+let resolved;
+function resolveCommand(config) {
+  if (config.command) return config.command;
+  if (resolved !== undefined) return resolved;
+
+  const candidates = [
+    ["node", [join(process.cwd(), "node_modules/@xqli02/mneme/bin/mneme.mjs")]],
+    ["node", [join(process.cwd(), "bin/mneme.mjs")]],
+    [null, ["mneme"]],
+  ];
+
+  for (const [node, argv] of candidates) {
+    const file = node === "node" ? argv[0] : null;
+    if (file && !existsSync(file)) continue;
+
+    const command = node === "node" ? [process.execPath, ...argv] : argv;
+    const probe = spawnSync(command[0], [...command.slice(1), "version"], {
+      encoding: "utf-8",
+      timeout: TIMEOUT_MS,
+      windowsHide: true,
+    });
+    if (probe.status === 0) {
+      resolved = command;
+      return resolved;
+    }
+  }
+
+  resolved = null;
+  return resolved;
+}
+
+/** Ask the ledger about one call. Returns the refusal, or null to allow. */
+function refusal(payload, cwd, config) {
+  const command = resolveCommand(config);
+  if (!command) return null;
+
+  const res = spawnSync(command[0], [...command.slice(1), "hook", "pre-tool", "--json"], {
+    input: JSON.stringify(payload),
+    encoding: "utf-8",
+    cwd,
+    timeout: TIMEOUT_MS,
+    windowsHide: true,
+  });
+
+  // Any failure means "not our business": a broken or missing ledger must not stop
+  // somebody's build.
+  if (res.error || res.status !== 2) return null;
+
+  let reason = (res.stdout || "").trim();
+  let fact;
+  try {
+    const parsed = JSON.parse(reason);
+    reason = parsed.reason || reason;
+    fact = parsed.fact;
+  } catch {
+    reason = (res.stderr || reason).trim();
+  }
+
+  return { reason, fact };
+}
+
+export function apply(ctx, config = {}) {
+  if (config.enabled === false) return;
+  const cwd = config.cwd || process.cwd();
+
+  ctx.on("tools/pre-execute", async (exec, next) => {
+    const tool = String(exec?.name ?? "");
+    if (!tool || /mneme/i.test(tool)) return next();
+    if (!GATED.some((t) => tool.toLowerCase().includes(t))) return next();
+
+    const hit = refusal({ tool, arguments: exec.arguments }, cwd, config);
+    if (!hit) return next();
+
+    return {
+      kind: "deny",
+      reason:
+        `mneme: this was already decided.\n\n${hit.reason}\n\n` +
+        (hit.fact
+          ? `If the decision is genuinely outdated, say so and propose a replacement ` +
+            `(mneme propose --supersedes=${hit.fact}).`
+          : `If the decision is genuinely outdated, say so and propose a replacement.`),
+    };
+  });
+}

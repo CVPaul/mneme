@@ -156,7 +156,7 @@ mneme is not an OpenCode add-on. It is a CLI plus two files, and every agent har
 - **gate** — a hook that runs `mneme hook pre-tool` before a tool call, for harnesses that expose such an event.
 - **commit** — `mneme guard` in a git `pre-commit` hook, for everything the first two cannot reach.
 
-The third channel exists because the first two both depend on somebody remembering. `check` refuses a decision only if it is called, and on a harness without a pre-tool event nothing calls it — DSH is that harness here. `mneme guard` does not check your plan; it checks the ledger, for the two things that actually went wrong while building mneme:
+The third channel exists because the first two both depend on somebody remembering. `check` refuses a decision only if it is called, and a harness without a pre-tool event never calls it — which was true of DSH until 0.5.10, where the gate became a profile plugin instead of an MCP server. `mneme guard` does not check your plan; it checks the ledger, for the two things that actually went wrong while building mneme:
 
 ```bash
 mneme guard                   # exit 1 = the ledger cannot be trusted as written
@@ -170,7 +170,7 @@ mneme setup pi --write        # .pi/extensions/mneme.ts      + digest
 mneme setup opencode --write  # .opencode/plugin/mneme.ts    + digest
 mneme setup claude --write    # .claude/settings.json hooks  + digest
 mneme setup codex --write     # digest only (no pre-tool hook)
-mneme setup dsh --write       # digest only (no pre-tool hook)
+mneme setup dsh --write       # digest + profile plugin (gate), restart dsh to load it
 mneme setup --git-hook        # pre-commit guard (works with every harness)
 mneme setup                   # dry run: print the plan, write nothing
 mneme setup --check           # exit 1 if the digest no longer matches the facts
@@ -185,7 +185,7 @@ mneme setup --check           # exit 1 if the digest no longer matches the facts
 | [OpenCode](https://opencode.ai) | `AGENTS.md` + plugin tools | `mneme_check` tool, `tool.execute.before` | shipped before v0.4.0 |
 | [Claude Code](https://claude.com/code) | `AGENTS.md` | `PreToolUse` hook, exit `2` | hook shape from Claude Code docs, **not** run here |
 | [Codex](https://github.com/openai/codex) | `AGENTS.md` | none (no pre-tool hook) | context only |
-| [DSH](https://github.com/deepseek-ai) | `AGENTS.md` injected at session start | none in this build (no MCP client) | loader confirmed in `dsh-agent-instructions` |
+| [DSH](https://github.com/deepseek-ai) | `AGENTS.md` injected at session start | profile plugin on `tools/pre-execute` → `{kind:"deny"}` | bundle composed and unit-tested; needs a `dsh` restart to load |
 
 The two channels are deliberately separate: a harness with no hook still gets the decisions in front of the model, and a harness with a hook can also *refuse*. Both reuse the same binary, so there is no second protocol to keep in sync.
 

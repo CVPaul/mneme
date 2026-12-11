@@ -14,7 +14,8 @@
  * users' trust.
  */
 
-import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, chmodSync } from "node:fs";
+import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, chmodSync, copyFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { join, dirname, isAbsolute } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
@@ -84,10 +85,10 @@ const HARNESSES = {
     note: "Codex has no pre-tool hook, so this is context only: the digest in AGENTS.md, plus `mneme check` in the instructions.",
   },
   dsh: {
-    gate: null,
-    gateFile: null,
+    gate: "DSH plugin `tools/pre-execute` (mneme-guard)",
+    gateFile: "~/.dsh/plugins/mneme-guard/index.js",
     verified: false,
-    note: "DSH injects AGENTS.md at session start (dsh-agent-instructions, 64KB budget), so the digest is live from the first message. This install has no MCP client, so there is no tool-level gate.",
+    note: "DSH injects AGENTS.md at session start, so the digest is live from the first message. The gate is a profile plugin: DSH restarts load it, so a session already running keeps its old behaviour.",
   },
 };
 
@@ -142,6 +143,137 @@ function digestBlock(root) {
 
 function readTemplate(name) {
   return readFileSync(join(TEMPLATES, name), "utf-8");
+}
+
+// ── DSH ─────────────────────────────────────────────────────────────────────
+//
+// DSH loads plugins as profile bundles: a package named in the profile's
+// package.json `dsh.profile.bundles`, resolved through pnpm. So the gate is
+// installed as a real plugin package rather than a file dropped into the project,
+// and `dsh plugin --profile <name> add <dir>` is the sanctioned way to link it.
+//
+// Everything here is reversible by one file: the profile's package.json is backed
+// up before the bundles list is edited, because a profile that cannot resolve a
+// bundle does not boot at all.
+
+const DSH_PLUGIN = "mneme-guard";
+
+function dshHome() {
+  return process.env.DSH_HOME || join(homedir(), ".dsh");
+}
+
+function dshProfile() {
+  if (process.env.DSH_PROFILE) return process.env.DSH_PROFILE;
+  for (const name of ["web", "tui", "headless", "acp"]) {
+    if (existsSync(join(dshHome(), "profiles", name, "package.json"))) return name;
+  }
+  return "web";
+}
+
+function dshPluginDir() {
+  return join(dshHome(), "plugins", DSH_PLUGIN);
+}
+
+function dshPluginFiles() {
+  return {
+    "package.json": `${JSON.stringify(
+      {
+        name: DSH_PLUGIN,
+        version: VERSION,
+        private: true,
+        type: "module",
+        main: "index.js",
+        exports: { ".": "./index.js", "./package.json": "./package.json" },
+        files: ["index.js", "cordis.patch.yml"],
+        description: "mneme guard: denies a DSH tool call that re-litigates a decided question",
+        // A profile bundle is a patch layer, not just a module: without this
+        // field DSH prints "declares no dsh.bundle" and skips it.
+        dsh: { bundle: { patch: "./cordis.patch.yml" } },
+      },
+      null,
+      2,
+    )}\n`,
+    "index.js": readTemplate("dsh-plugin-mjs"),
+    "cordis.patch.yml": `- insert:\n    - id: ${DSH_PLUGIN}\n      name: ${DSH_PLUGIN}\n      config:\n        enabled: true\n`,
+  };
+}
+
+/** Add the bundle to the profile's package.json, keeping a backup. */
+function registerDshBundle(write) {
+  const profile = dshProfile();
+  const file = join(dshHome(), "profiles", profile, "package.json");
+  if (!existsSync(file)) return { ok: false, profile, message: `profile "${profile}" has no package.json` };
+
+  const raw = readFileSync(file, "utf-8");
+  let pkg;
+  try {
+    pkg = JSON.parse(raw.replace(/^\uFEFF/, ""));
+  } catch (error) {
+    return { ok: false, profile, message: `cannot parse ${file}: ${error.message}` };
+  }
+
+  const bundles = pkg.dsh?.profile?.bundles;
+  if (!Array.isArray(bundles)) {
+    return { ok: false, profile, message: `${file} has no dsh.profile.bundles list to add to` };
+  }
+  if (bundles.includes(DSH_PLUGIN)) return { ok: true, profile, file, changed: false };
+
+  if (write) {
+    copyFileSync(file, `${file}.mneme-bak`);
+    pkg.dsh.profile.bundles = [...bundles, DSH_PLUGIN];
+    pkg.dependencies = { ...(pkg.dependencies || {}), [DSH_PLUGIN]: `file:${dshPluginDir().replace(/\\/g, "/")}` };
+    writeFileSync(file, `${JSON.stringify(pkg, null, 2)}\n`, "utf-8");
+  }
+
+  return { ok: true, profile, file, changed: true };
+}
+
+function installDshGate(write) {
+  const dir = dshPluginDir();
+  const files = dshPluginFiles();
+  const wrote = [];
+
+  if (write) {
+    mkdirSync(dir, { recursive: true });
+    for (const [name, content] of Object.entries(files)) {
+      writeFileSync(join(dir, name), content, "utf-8");
+      wrote.push(name);
+    }
+  }
+
+  if (!write) {
+    const target = dshProfile();
+    console.log(`  ${color.green("gate")}     ${"dsh".padEnd(9)} ${dir}`);
+    console.log(`           would write ${Object.keys(files).join(", ")}`);
+    console.log(`           would add to ${join(dshHome(), "profiles", target, "package.json")}  ${color.dim(`bundles += ${DSH_PLUGIN}`)}`);
+    return;
+  }
+
+  console.log(`  ${color.green("gate")}     ${"dsh".padEnd(9)} ${dir}`);
+  console.log(`           wrote ${wrote.join(", ")}`);
+
+  // Order matters: `dsh plugin add` runs pnpm, which rewrites the profile's
+  // package.json. Patching `bundles` first means pnpm overwrites the patch with
+  // the version it read a moment earlier — the dependency lands, the bundle does
+  // not, and the gate silently never loads.
+  const linked = execTool("dsh", ["plugin", "--profile", dshProfile(), "add", dir], { timeout: 120_000 });
+  console.log(
+    linked.ok
+      ? `           ${color.dim("linked with dsh plugin add")}`
+      : `           ${color.yellow("link manually")} dsh plugin --profile ${dshProfile()} add "${dir}"`,
+  );
+
+  const registered = registerDshBundle(true);
+  if (!registered.ok) {
+    console.log(`           ${color.red("!")} ${registered.message}`);
+    return;
+  }
+
+  console.log(
+    `           ${registered.changed ? "added to" : "already in"} ${registered.file}  ${color.dim(`bundles += ${DSH_PLUGIN}`)}`,
+  );
+  console.log(`           ${color.yellow("restart dsh")} — a running session keeps its old behaviour until it does`);
+  console.log(`           ${color.dim(`undo: restore ${registered.file}.mneme-bak and delete ${dir}`)}`);
 }
 
 function claudeSettings() {
@@ -345,6 +477,8 @@ export async function setupCommand(args) {
         existed: existsSync(path),
         spec,
       });
+    } else if (target === "dsh") {
+      plan.push({ kind: "dsh-gate", target, spec });
     }
   }
 
@@ -359,6 +493,10 @@ export async function setupCommand(args) {
       if (!write && item.changed) {
         for (const line of digestBlock(root).split("\n")) console.log(`           ${color.dim(line)}`);
       }
+      continue;
+    }
+    if (item.kind === "dsh-gate") {
+      installDshGate(write);
       continue;
     }
 
@@ -377,6 +515,9 @@ export async function setupCommand(args) {
     for (const item of plan) {
       if (item.kind === "error") continue;
       if (item.kind === "digest" && !item.changed) continue;
+      // The DSH gate is a directory of files plus a profile edit; it wrote itself
+      // above and has no single `file` for this generic path.
+      if (item.kind === "dsh-gate") continue;
       const content = item.kind === "digest" ? item.after : item.content;
       mkdirSync(dirname(item.file), { recursive: true });
       writeFileSync(item.file, content, "utf-8");
