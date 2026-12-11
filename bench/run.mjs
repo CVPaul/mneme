@@ -69,6 +69,8 @@ function runProbe(probe) {
   const res = spawnSync(process.execPath, [bin, "check", "--json", probe.proposal], {
     cwd,
     encoding: "utf-8",
+    // The bench must not write case files into the fixtures it measures.
+    env: { ...process.env, MNEME_NO_CASES: "1" },
   });
 
   if (res.status !== 0 && res.status !== 2) {

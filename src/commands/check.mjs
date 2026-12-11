@@ -20,6 +20,7 @@
 import { readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { findConflicts, listFacts, FACTS_DIR } from "../ledger.mjs";
+import { recordCase } from "../cases.mjs";
 import { log, color } from "../utils.mjs";
 
 const PROPOSALS_DIR = ".ledger/proposals";
@@ -173,6 +174,24 @@ export async function check(args) {
   }
 
   if (conflicts.length > 0) {
+    // Record what was actually proposed against the decision that refused it.
+    // This changes no verdict: it is a precedent waiting for a person to decide
+    // whether the wording belongs in the fact's rejected list.
+    if (!process.env.MNEME_NO_CASES) {
+      try {
+        for (const hit of conflicts) recordCase(process.cwd(), text, hit.fact, hit.score, "refused");
+      } catch {
+        // A read-only checkout must not turn a refusal into an error.
+      }
+    }
     process.exitCode = 2;
+  } else if (related.length > 0 && !process.env.MNEME_NO_CASES) {
+    // The near misses are the valuable ones: the ledger noticed and did not
+    // refuse, which is exactly the phrasing its rejected list is missing.
+    try {
+      recordCase(process.cwd(), text, related[0].fact, related[0].score, "hint");
+    } catch {
+      /* same reason as above */
+    }
   }
 }

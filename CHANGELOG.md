@@ -1,5 +1,35 @@
 # Changelog
 
+## v0.5.8 — Case law instead of weights
+
+Every refusal now records the words that were actually proposed, in
+`.ledger/cases/<fact-id>.md`. A rejected option is written once, by one person, in
+one phrasing; the next session invents its own words for the same idea, and those
+words are the most valuable thing in the run.
+
+Two kinds of entry:
+
+- `refused (1.00)` — the ledger stopped it. Useful as a record, already implied by
+  the rejected list.
+- `hint (0.24)` — the ledger noticed the similarity and let it through. This is
+  the interesting one: the phrasing scored below the threshold and the fact is
+  missing exactly those words.
+
+`mneme cases` lists what is not yet covered; `mneme cases --promote <id>` prints
+the `mneme propose --action=replace` command that would add the phrasing to the
+fact's rejected list. It prints it rather than running it — extending a rejected
+list is a decision, and the command says so by requiring a person to edit the
+wording into its general form first.
+
+Recording changes no verdict, no score and no threshold: a case is a document,
+and a document can be diffed, reviewed and revoked. Set `MNEME_NO_CASES=1` to
+keep a run out of the record (the bench sets it so fixtures stay clean).
+
+Also in this release: the CLI tagline finally says "decision ledger and
+guardrail" instead of "three-layer memory architecture".
+
+52 tests.
+
 ## v0.5.7 — Associations are evidence, never weights
 
 The idea worth taking seriously: a ledger where facts that keep appearing together

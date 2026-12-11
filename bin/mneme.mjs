@@ -63,6 +63,7 @@ const MNEME_COMMANDS = new Set([
   "audit",
   "guard",
   "correlate",
+  "cases",
   "hook",
   "setup",
   "demo",
@@ -144,6 +145,11 @@ switch (command) {
     process.exitCode = await correlate(args.slice(1));
     break;
   }
+  case "cases": {
+    const { casesCommand } = await import("../src/commands/cases.mjs");
+    process.exitCode = await casesCommand(args.slice(1));
+    break;
+  }
   case "guard": {
     const { guardCommand } = await import("../src/commands/guard.mjs");
     process.exitCode = await guardCommand(args.slice(1));
@@ -216,6 +222,7 @@ Usage:
   mneme check "<decision>"      Detect conflicts with existing facts (exit 2 = conflict)
   mneme audit                   Which facts can actually stop a re-litigation
   mneme correlate               Contradictions and duplicates already in the ledger
+  mneme cases [--promote <id>]  Refusals worth promoting into a rejected list
   mneme guard                   Exit 1 if the digest is stale or a fact is unenforceable
   mneme setup [harness] [--write]
                                 Wire the guardrail into pi / opencode / claude /

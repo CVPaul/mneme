@@ -92,3 +92,13 @@ proposal and refuses on conflict.
 
 Tier 1 compares against the rejected option before its reason dash. Proper nouns
 match alone; common nouns additionally require domain overlap with the fact.
+
+## Learned associations are evidence, never weights
+- id: F-12i6pi6
+- status: active
+- created: 2026-12-10
+- rationale: A guardrail's authority is that every refusal can be restated as 'F-dec01 rejected this, on this date, and a person approved that'. A learned weight cannot be restated that way, cannot be diffed, and drifts toward whatever an agent types most. Recorded evidence can rise to a proposal and be approved; a weight cannot.
+- rejected: thicken fact-to-fact links by co-occurrence count — measures the agent's phrasing habits and drifts without a human decision
+- rejected: learn relevance weights from usage and feed them into the conflict score — not diffable, not restatable when refusing a commit
+- rejected: auto-merge facts that keep appearing together — merging is a decision, and only a person may take it
+- source: commit/f14ddad
