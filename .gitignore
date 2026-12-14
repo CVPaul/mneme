@@ -35,3 +35,4 @@ Thumbs.db
 
 # Local review queue (the ledger records the outcome; proposals are transient)
 .ledger/proposals/
+out/
